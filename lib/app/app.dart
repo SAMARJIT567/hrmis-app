@@ -12,7 +12,6 @@ import 'theme.dart';
 import '../features/auth/providers/auth_provider.dart';
 import '../features/auth/screens/splash_screen.dart';
 import '../features/auth/screens/login_screen.dart';
-import '../features/leave/screens/leave_balance_screen.dart';
 import '../core/services/api_service.dart';
 import '../navigation/main_navigation.dart';
 
@@ -34,7 +33,6 @@ class AppRoot extends StatelessWidget {
             '/splash': (_) => const SplashScreen(),
             '/login': (_) => const LoginScreen(),
             '/main': (_) => const MainNavigation(),
-            '/leave-balance': (_) => const LeaveBalanceScreen(),
           },
           onUnknownRoute: (_) => MaterialPageRoute(
             builder: (_) => const SplashScreen(),

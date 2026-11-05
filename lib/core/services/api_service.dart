@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:developer';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import 'device_info_service.dart';
@@ -31,6 +32,9 @@ class ApiService {
 
   String _getLeaveUrlFromMainUrl(String mainUrl) {
     try {
+      if (mainUrl.contains('aidchrmis.in')) {
+        return 'https://aidchrmis.in/leave/public/api';
+      }
       final uri = Uri.parse(mainUrl);
       if (uri.port == 8000) {
         return uri.replace(port: 8001).toString();
@@ -38,6 +42,28 @@ class ApiService {
       return mainUrl.replaceAll(':8000', ':8001');
     } catch (_) {
       return AppConfig.leaveApiBaseUrl;
+    }
+  }
+
+  String get financeBaseUrl {
+    if (_customBaseUrl != null) {
+      return _getFinanceUrlFromMainUrl(_customBaseUrl!);
+    }
+    return AppConfig.financeBaseUrl;
+  }
+
+  String _getFinanceUrlFromMainUrl(String mainUrl) {
+    try {
+      if (mainUrl.contains('aidchrmis.in')) {
+        return 'https://aidchrmis.in/finance/public';
+      }
+      final uri = Uri.parse(mainUrl);
+      if (uri.port == 8000) {
+        return uri.replace(port: 8003, path: '').toString().replaceAll(RegExp(r'/+$'), '');
+      }
+      return mainUrl.replaceAll(':8000', ':8003').replaceAll(RegExp(r'/api/?$'), '').replaceAll(RegExp(r'/+$'), '');
+    } catch (_) {
+      return AppConfig.financeBaseUrl;
     }
   }
 
@@ -70,7 +96,6 @@ class ApiService {
       connectTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 30),
       headers: {
-        'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
     ));
@@ -79,6 +104,14 @@ class ApiService {
     SharedPreferences.getInstance().then((prefs) {
       final savedUrl = prefs.getString('custom_api_url');
       if (savedUrl != null && savedUrl.isNotEmpty) {
+        if (AppConfig.useLiveServer && (savedUrl.contains('192.168.') || savedUrl.contains('localhost'))) {
+          prefs.remove('custom_api_url');
+          return;
+        }
+        if (!AppConfig.useLiveServer && savedUrl.contains('aidchrmis.in')) {
+          prefs.remove('custom_api_url');
+          return;
+        }
         updateBaseUrl(savedUrl);
       }
     }).catchError((e) {
@@ -206,11 +239,12 @@ class ApiService {
       FormData formData = FormData.fromMap(fields);
 
       if (imagePath != null && imagePath.isNotEmpty) {
+        final filename = imagePath.split(RegExp(r'[\\/]')).last;
         formData.files.add(MapEntry(
           'image',
           await MultipartFile.fromFile(
             imagePath,
-            filename: imagePath.split('/').last,
+            filename: filename,
           ),
         ));
       }
@@ -218,6 +252,9 @@ class ApiService {
       final response = await _leaveDio.post(
         '/submit-attendance',
         data: formData,
+        options: Options(
+          contentType: 'multipart/form-data',
+        ),
       );
       return response.data;
     } on DioException catch (e) {
@@ -231,6 +268,19 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>?> getLeaveUser() async {
+    try {
+      final response = await _leaveDio.get('/user');
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('⚠️ [ApiService] getLeaveUser error: $e');
+      return null;
     }
   }
 
@@ -251,6 +301,30 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> updateAddress(Map<String, dynamic> addressData) async {
+    try {
+      final response = await _dio.post(
+        '/update-address',
+        data: addressData,
+      );
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+      return {'status': 'success', 'message': 'Address updated successfully'};
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  String getLeaveFileUrl(String relativePath) {
+    if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
+      return relativePath;
+    }
+    final cleanPath = relativePath.startsWith('/') ? relativePath.substring(1) : relativePath;
+    final base = leaveBaseUrl.replaceAll(RegExp(r'/api/?$'), '');
+    return '$base/$cleanPath';
+  }
+
   // ─── LEAVE API METHODS (Port 8001) ──────────────────────────────
   Future<Map<String, dynamic>> applyLeave({
     required String employeeId,
@@ -259,25 +333,72 @@ class ApiService {
     required String toDate,
     required String reason,
     double? days,
+    String? filePath,
+    String? fileName,
   }) async {
     try {
-      final response = await _leaveDio.post(
-        '/apply',
-        data: {
+      dynamic data;
+      if (filePath != null && filePath.isNotEmpty) {
+        data = FormData.fromMap({
           'employee_id': employeeId,
           'leave_type': leaveType,
           'form_date': formDate,
           'to_date': toDate,
           'reason': reason,
-          'days': days,
-        },
+          if (days != null) 'days': days,
+          'attachment': await MultipartFile.fromFile(
+            filePath,
+            filename: fileName ?? filePath.split(RegExp(r'[\\/]')).last,
+          ),
+        });
+      } else {
+        data = {
+          'employee_id': employeeId,
+          'leave_type': leaveType,
+          'form_date': formDate,
+          'to_date': toDate,
+          'reason': reason,
+          if (days != null) 'days': days,
+        };
+      }
+
+      final response = await _leaveDio.post(
+        '/apply',
+        data: data,
       );
       if (response.data is Map<String, dynamic>) {
         return response.data;
       }
+      if (response.data is String) {
+        final str = (response.data as String).toLowerCase();
+        if (str.contains('already applied')) {
+          return {
+            'status': 'error',
+            'message': 'Leave or Tour is already applied for these selected dates. Please choose different dates.',
+          };
+        }
+        if (str.contains('leave not available') || str.contains('not available')) {
+          return {
+            'status': 'error',
+            'message': 'Insufficient leave balance. You do not have enough days available for this leave type.',
+          };
+        }
+        if (str.contains('past dates') || str.contains('back_date')) {
+          return {
+            'status': 'error',
+            'message': 'You cannot apply for leave for past dates as per policy.',
+          };
+        }
+        if (str.contains('medical certificate is mandatory') || str.contains('certificate is mandatory')) {
+          return {
+            'status': 'error',
+            'message': 'Supporting document is mandatory for this application.',
+          };
+        }
+      }
       return {
         'status': 'error',
-        'message': 'A server or database issue occurred. Please contact your system administrator.',
+        'message': 'Application could not be saved. This usually happens if you already have an application for these dates or balance is insufficient.',
       };
     } on DioException catch (e) {
       throw _handleError(e);
@@ -302,8 +423,127 @@ class ApiService {
     }
   }
 
+  // ─── FINANCE METHODS (Port 8003) ────────────────────────────────
+  Future<String> fetchPayslipHtml({required int month, required int year}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token') ?? '';
+      final url = '$financeBaseUrl/pay-slip-indi?token=$token&month=$month&year=$year';
+
+      final client = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+      ));
+
+      final response = await client.get(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: {
+            'Accept': 'text/html,application/xhtml+xml',
+          },
+        ),
+      );
+      return response.data?.toString() ?? '';
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Fetches individual claims and deductions line items from finance API directly
+  Future<Map<String, List<Map<String, String>>>> fetchPayslipBreakdown({
+    required int month,
+    required int year,
+    int? empId,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token') ?? '';
+
+      int targetEmpId = empId ?? 0;
+      if (targetEmpId <= 0 && token.isNotEmpty) {
+        try {
+          final parts = token.split('.');
+          if (parts.length == 3) {
+            final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+            final Map<String, dynamic> data = jsonDecode(payload);
+            targetEmpId = int.tryParse(data['sub']?.toString() ?? '') ?? 0;
+          }
+        } catch (_) {}
+      }
+
+      if (targetEmpId <= 0) {
+        final userDataStr = prefs.getString('user_data');
+        if (userDataStr != null && userDataStr.isNotEmpty) {
+          try {
+            final Map<String, dynamic> uMap = jsonDecode(userDataStr);
+            targetEmpId = int.tryParse(uMap['id']?.toString() ?? '') ?? 0;
+          } catch (_) {}
+        }
+      }
+
+      if (targetEmpId <= 0) return {'earnings': [], 'deductions': []};
+
+      final client = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: {
+          'Accept': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ));
+
+      final tokenParam = token.isNotEmpty ? '?token=$token' : '';
+      final listRes = await client.get('$financeBaseUrl/employee-salary-transactions/$targetEmpId$tokenParam');
+      if (listRes.data == null || listRes.data['success'] != true) {
+        return {'earnings': [], 'deductions': []};
+      }
+
+      final List list = listRes.data['data'] ?? [];
+      final match = list.firstWhere(
+        (it) => it['month']?.toString() == month.toString() && it['year']?.toString() == year.toString(),
+        orElse: () => null,
+      );
+
+      if (match == null || match['master_id'] == null) {
+        return {'earnings': [], 'deductions': []};
+      }
+      final masterId = match['master_id'];
+
+      final transRes = await client.get('$financeBaseUrl/employee-salary-trans/$masterId$tokenParam');
+      if (transRes.data == null || transRes.data['success'] != true) {
+        return {'earnings': [], 'deductions': []};
+      }
+
+      final List transList = transRes.data['data'] ?? [];
+      final List<Map<String, String>> earnings = [];
+      final List<Map<String, String>> deductions = [];
+
+      for (final t in transList) {
+        final double amount = double.tryParse(t['amount']?.toString() ?? '0') ?? 0;
+        if (amount > 0) {
+          final String name = t['salary_head_name']?.toString() ?? t['salary_head']?['name']?.toString() ?? '';
+          final String payHead = (t['pay_head']?.toString() ?? '').toLowerCase();
+          final String amtFormatted = '₹${amount.toStringAsFixed(2)}';
+
+          if (name.isNotEmpty && name.toLowerCase() != 'gross salary' && name.toLowerCase() != 'deductions') {
+            if (payHead == 'deduction') {
+              deductions.add({'name': name, 'amount': amtFormatted});
+            } else {
+              earnings.add({'name': name, 'amount': amtFormatted});
+            }
+          }
+        }
+      }
+      return {'earnings': earnings, 'deductions': deductions};
+    } catch (_) {
+      return {'earnings': [], 'deductions': []};
+    }
+  }
+
   // ─── Error Handler ─────────────────────────────────────────────
   String _handleError(DioException e) {
+    debugPrint('❌ [API Error] ${e.requestOptions.uri} (${e.response?.statusCode}): ${e.response?.data}');
     if (e.response != null) {
       final data = e.response!.data;
       String? rawMsg;
@@ -318,44 +558,47 @@ class ApiService {
       }
 
       final statusCode = e.response!.statusCode;
-      if (_isDatabaseOrServerIssue(rawMsg ?? '', statusCode)) {
-        return 'A required server or database component is missing. Please contact your system administrator.';
-      }
 
       if (rawMsg != null && rawMsg.trim().isNotEmpty) {
+        if (rawMsg.contains('old_emp_code')) {
+          return 'Invalid Employee Code or Password. (Server check failed for employee code).';
+        }
+        if (rawMsg.contains('Attempt to read property "MFT" on null') || rawMsg.contains('MFT')) {
+          return 'Server configuration error: Attendance time range is missing or inactive in table daily_att on server. Please contact system administrator.';
+        }
+        final lower = rawMsg.toLowerCase();
+        if (lower.contains('already applied')) {
+          return 'Leave or Tour is already applied for these selected dates. Please choose different dates.';
+        }
+        if (lower.contains('leave not available') || lower.contains('not available')) {
+          return 'Insufficient leave balance. You do not have enough days available for this leave type.';
+        }
+        if (lower.contains('past dates')) {
+          return 'You cannot apply for leave for past dates as per policy.';
+        }
         if (rawMsg.contains('<html') || rawMsg.contains('<!DOCTYPE') || rawMsg.contains('<body') || rawMsg.contains('<head')) {
-          return 'A server or database issue occurred while processing your request. Please contact your system administrator.';
+          if (statusCode == 302) {
+            return 'Application could not be saved. It appears leave/tour is already applied for these dates or balance is insufficient.';
+          }
+          return 'Server returned error ($statusCode). Please contact your system administrator.';
         }
         return rawMsg;
       }
 
+      if (statusCode == 302) {
+        return 'Leave or Tour is already applied for these selected dates or leave balance is insufficient.';
+      }
       if (statusCode == 500) {
-        return 'Internal server error occurred. Please contact your system administrator.';
+        return 'Internal server error occurred (500). Please contact your system administrator.';
       }
       return 'Server error ($statusCode). Please contact your system administrator.';
     } else if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
       return 'Connection timed out. Please check your internet connection.';
     } else if (e.type == DioExceptionType.connectionError) {
-      return 'Unable to reach the server. Please verify your connection or contact administrator.';
+      return 'Unable to reach the server. Please verify your connection.';
     } else {
-      return 'An unexpected issue occurred. Please contact your system administrator.';
+      return 'An unexpected issue occurred (${e.message ?? 'Unknown error'}).';
     }
-  }
-
-  bool _isDatabaseOrServerIssue(String msg, int? statusCode) {
-    if (statusCode == 500) return true;
-    final lower = msg.toLowerCase();
-    return lower.contains('<!doctype') ||
-        lower.contains('<html') ||
-        lower.contains('<title>redirecting') ||
-        lower.contains('sqlstate') ||
-        lower.contains('queryexception') ||
-        lower.contains('pdoexception') ||
-        (lower.contains('table') && lower.contains('exist')) ||
-        lower.contains('column not found') ||
-        lower.contains('syntax error') ||
-        lower.contains('access violation') ||
-        (lower.contains('database') && lower.contains('error'));
   }
 }

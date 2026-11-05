@@ -210,7 +210,7 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
             String displayStatus = 'Present';
             final statusLower = rawStatus.toLowerCase();
             if (statusLower == 'not_in_time' || statusLower == 'late' || statusLower == 'late_in') {
-              displayStatus = 'Late In';
+              displayStatus = 'Present';
             } else if (statusLower == 'absent') {
               displayStatus = 'Absent';
             } else if (statusLower == 'on_leave' || statusLower == 'leave') {
@@ -309,7 +309,7 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
             String rawStatus = json['status'] ?? 'Present';
             String displayStatus = 'Present';
             if (rawStatus.toLowerCase() == 'late') {
-              displayStatus = 'Late';
+              displayStatus = 'Present';
             } else if (rawStatus.toLowerCase() == 'absent') {
               displayStatus = 'Absent';
             }
@@ -321,7 +321,7 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
               checkOut: json['check_out'],
               status: displayStatus,
               workHours: json['work_hours'],
-              lateDuration: json['late_duration'],
+              lateDuration: null,
             );
           }).toList();
           _holidays = [];
@@ -350,7 +350,7 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
       final todayRecord = _records[index];
       _isCheckedIn = todayRecord.checkIn != null && todayRecord.checkOut == null;
       _currentCheckInTime = todayRecord.checkIn;
-      _currentLateDuration = todayRecord.lateDuration;
+      _currentLateDuration = null;
     } else {
       _isCheckedIn = false;
       _currentCheckInTime = null;
@@ -359,15 +359,6 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
   }
 
   String _calculateLateDuration(DateTime checkInTime) {
-    final expectedTime = DateTime(checkInTime.year, checkInTime.month, checkInTime.day, 10, 0);
-    if (checkInTime.isAfter(expectedTime)) {
-      final difference = checkInTime.difference(expectedTime);
-      final minutes = difference.inMinutes;
-      if (minutes < 60) return '$minutes minutes';
-      final hours = minutes ~/ 60;
-      final mins = minutes % 60;
-      return '$hours hour${hours > 1 ? 's' : ''} ${mins > 0 ? '$mins minutes' : ''}';
-    }
     return '';
   }
 
@@ -392,10 +383,6 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
           ? response['data']['check_in'] as String
           : DateFormat('hh:mm a').format(now);
 
-      final rawStatus = response['data'] != null ? response['data']['status'] as String? : null;
-      final isLate = rawStatus?.toLowerCase() == 'late' || (rawStatus == null && now.hour >= 10);
-      final lateDuration = response['data'] != null ? response['data']['late_duration'] as String? : (isLate ? _calculateLateDuration(now) : null);
-
       _records.removeWhere((r) => _isSameDay(r.date, now));
       _records.insert(0, EmployeeAttendanceRecord(
         id: response['data'] != null && response['data']['id'] != null
@@ -404,14 +391,14 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
         date: todayYmd,
         checkIn: checkInTime,
         checkOut: null,
-        status: isLate ? 'Late In' : 'Present',
+        status: 'Present',
         workHours: null,
-        lateDuration: lateDuration,
+        lateDuration: null,
       ));
 
       _isCheckedIn = true;
       _currentCheckInTime = checkInTime;
-      _currentLateDuration = lateDuration;
+      _currentLateDuration = null;
       _isLoading = false;
       notifyListeners();
       return true;

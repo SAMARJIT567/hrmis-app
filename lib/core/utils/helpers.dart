@@ -196,21 +196,20 @@ class AppHelpers {
 
   static void showError(BuildContext context, String message) {
     final lower = message.toLowerCase();
-    final bool isAdminIssue = lower.contains('contact your system administrator') ||
-        lower.contains('contact administrator') ||
+    final bool isAdminIssue = lower.contains('base table or view not found') ||
         lower.contains('sqlstate') ||
-        lower.contains('base table or view not found') ||
-        lower.contains('database') ||
-        lower.contains('server error') ||
         lower.contains('queryexception') ||
         lower.contains('pdoexception') ||
-        lower.contains('server or database component is missing');
+        lower.contains('daily_att') ||
+        lower.contains('server configuration error');
 
     if (isAdminIssue) {
       showAdminContactDialog(
         context,
         title: 'Contact Administrator',
-        message: 'A required server configuration or database component is missing. Please contact your system administrator for assistance.',
+        message: message.isNotEmpty
+            ? message
+            : 'A required server configuration or database component is missing. Please contact your system administrator for assistance.',
       );
       return;
     }

@@ -11,21 +11,72 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
+import 'edit_address_screen.dart';
 
-class AddressScreen extends StatelessWidget {
+import 'package:provider/provider.dart';
+
+class AddressScreen extends StatefulWidget {
   final AuthUser? user;
 
   const AddressScreen({super.key, this.user});
 
   @override
-  Widget build(BuildContext context) {
-    final hasPresent = (user?.presentAddress1?.isNotEmpty == true) ||
-        (user?.presentCity?.isNotEmpty == true) ||
-        (user?.presentState?.isNotEmpty == true);
+  State<AddressScreen> createState() => _AddressScreenState();
+}
 
-    final hasPermanent = (user?.permanentAddress1?.isNotEmpty == true) ||
-        (user?.permanentCity?.isNotEmpty == true) ||
-        (user?.permanentState?.isNotEmpty == true);
+class _AddressScreenState extends State<AddressScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AuthProvider>().fetchProfile();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final user = auth.currentUser ?? widget.user;
+
+    final hasPresent = (user?.presentAddress1?.trim().isNotEmpty == true) ||
+        (user?.presentAddress2?.trim().isNotEmpty == true) ||
+        (user?.presentCity?.trim().isNotEmpty == true) ||
+        (user?.presentDistrict?.trim().isNotEmpty == true) ||
+        (user?.presentState?.trim().isNotEmpty == true) ||
+        (user?.presentPin?.trim().isNotEmpty == true);
+
+    final hasPermanent = (user?.permanentAddress1?.trim().isNotEmpty == true) ||
+        (user?.permanentAddress2?.trim().isNotEmpty == true) ||
+        (user?.permanentAddress3?.trim().isNotEmpty == true) ||
+        (user?.permanentCity?.trim().isNotEmpty == true) ||
+        (user?.permanentDistrict?.trim().isNotEmpty == true) ||
+        (user?.permanentState?.trim().isNotEmpty == true) ||
+        (user?.permanentPin?.trim().isNotEmpty == true);
+
+    // Fallback: If one is missing, fallback to the available address
+    final showPresent = hasPresent || hasPermanent;
+    final showPermanent = hasPermanent || hasPresent;
+
+    final effectivePresent1 = hasPresent ? user?.presentAddress1 : user?.permanentAddress1;
+    final effectivePresent2 = hasPresent ? user?.presentAddress2 : user?.permanentAddress2;
+    final effectivePresentLandmark = hasPresent ? user?.presentLandmark : user?.permanentLandmark;
+    final effectivePresentPs = hasPresent ? user?.presentPs : user?.permanentPs;
+    final effectivePresentPo = hasPresent ? user?.presentPo : user?.permanentPo;
+    final effectivePresentCity = hasPresent ? user?.presentCity : user?.permanentCity;
+    final effectivePresentDistrict = hasPresent ? user?.presentDistrict : user?.permanentDistrict;
+    final effectivePresentState = hasPresent ? user?.presentState : user?.permanentState;
+    final effectivePresentPin = hasPresent ? user?.presentPin : user?.permanentPin;
+
+    final effectivePermanent1 = hasPermanent ? user?.permanentAddress1 : user?.presentAddress1;
+    final effectivePermanent2 = hasPermanent ? user?.permanentAddress2 : user?.presentAddress2;
+    final effectivePermanent3 = hasPermanent ? user?.permanentAddress3 : null;
+    final effectivePermanentLandmark = hasPermanent ? user?.permanentLandmark : user?.presentLandmark;
+    final effectivePermanentPs = hasPermanent ? user?.permanentPs : user?.presentPs;
+    final effectivePermanentPo = hasPermanent ? user?.permanentPo : user?.presentPo;
+    final effectivePermanentCity = hasPermanent ? user?.permanentCity : user?.presentCity;
+    final effectivePermanentDistrict = hasPermanent ? user?.permanentDistrict : user?.presentDistrict;
+    final effectivePermanentState = hasPermanent ? user?.permanentState : user?.presentState;
+    final effectivePermanentPin = hasPermanent ? user?.permanentPin : user?.presentPin;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -45,86 +96,102 @@ class AddressScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          IconButton(
-            icon: Icon(Icons.edit_note_rounded, color: AppColors.primary, size: 24.sp),
-            tooltip: 'Edit Address',
-            onPressed: () => _showContactAdminDialog(context),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Present Address Card
-            _buildAddressSection(
-              title: 'Present Address',
-              badgeText: 'Current Residence',
-              icon: Icons.location_on_rounded,
-              iconColor: AppColors.primary,
-              hasData: hasPresent,
-              children: [
-                _buildAddressRow('Address Line 1', user?.presentAddress1),
-                _buildAddressRow('Address Line 2', user?.presentAddress2),
-                _buildAddressRow('Landmark', user?.presentLandmark),
-                _buildAddressRow('Police Station', user?.presentPs),
-                _buildAddressRow('Post Office', user?.presentPo),
-                _buildAddressRow('City / Town', user?.presentCity),
-                _buildAddressRow('District', user?.presentDistrict),
-                _buildAddressRow('State', user?.presentState),
-                _buildAddressRow('PIN Code', user?.presentPin),
-              ],
-            ),
-            SizedBox(height: 20.h),
-
-            // Permanent Address Card
-            _buildAddressSection(
-              title: 'Permanent Address',
-              badgeText: 'Permanent Record',
-              icon: Icons.home_work_rounded,
-              iconColor: AppColors.secondary,
-              hasData: hasPermanent,
-              children: [
-                _buildAddressRow('Address Line 1', user?.permanentAddress1),
-                _buildAddressRow('Address Line 2', user?.permanentAddress2),
-                _buildAddressRow('Address Line 3', user?.permanentAddress3),
-                _buildAddressRow('Landmark', user?.permanentLandmark),
-                _buildAddressRow('Police Station', user?.permanentPs),
-                _buildAddressRow('Post Office', user?.permanentPo),
-                _buildAddressRow('City / Town', user?.permanentCity),
-                _buildAddressRow('District', user?.permanentDistrict),
-                _buildAddressRow('State', user?.permanentState),
-                _buildAddressRow('PIN Code', user?.permanentPin),
-              ],
-            ),
-            SizedBox(height: 24.h),
-
-            // Edit / Request Address Change Button
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _showContactAdminDialog(context),
-                icon: Icon(Icons.edit_location_alt_rounded, size: 18.sp, color: AppColors.primary),
-                label: Text(
-                  'Request Address Change',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13.5.sp,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
+          Padding(
+            padding: EdgeInsets.only(right: 14.w),
+            child: Center(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const EditAddressScreen()),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8.r),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySurface,
+                      borderRadius: BorderRadius.circular(8.r),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
+                        SizedBox(width: 4.w),
+                        Text(
+                          'Change Address',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.sp,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: EdgeInsets.symmetric(vertical: 13.h),
-                  side: const BorderSide(color: AppColors.primary, width: 1.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
-                  backgroundColor: AppColors.primarySurface,
                 ),
               ),
             ),
-            SizedBox(height: 20.h),
-          ],
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => context.read<AuthProvider>().fetchProfile(),
+        color: AppColors.primary,
+        backgroundColor: Colors.white,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Present Address Card
+              _buildAddressSection(
+                title: 'Present Address',
+                badgeText: 'Current Residence',
+                icon: Icons.location_on_rounded,
+                iconColor: AppColors.primary,
+                hasData: showPresent,
+                children: [
+                  _buildAddressRow('Address Line 1', effectivePresent1),
+                  _buildAddressRow('Address Line 2', effectivePresent2),
+                  _buildAddressRow('Landmark', effectivePresentLandmark),
+                  _buildAddressRow('Police Station', effectivePresentPs),
+                  _buildAddressRow('Post Office', effectivePresentPo),
+                  _buildAddressRow('City / Town', effectivePresentCity),
+                  _buildAddressRow('District', effectivePresentDistrict),
+                  _buildAddressRow('State', effectivePresentState),
+                  _buildAddressRow('PIN Code', effectivePresentPin),
+                ],
+              ),
+              SizedBox(height: 20.h),
+
+              // Permanent Address Card
+              _buildAddressSection(
+                title: 'Permanent Address',
+                badgeText: 'Permanent Record',
+                icon: Icons.home_work_rounded,
+                iconColor: AppColors.secondary,
+                hasData: showPermanent,
+                children: [
+                  _buildAddressRow('Address Line 1', effectivePermanent1),
+                  _buildAddressRow('Address Line 2', effectivePermanent2),
+                  _buildAddressRow('Address Line 3', effectivePermanent3),
+                  _buildAddressRow('Landmark', effectivePermanentLandmark),
+                  _buildAddressRow('Police Station', effectivePermanentPs),
+                  _buildAddressRow('Post Office', effectivePermanentPo),
+                  _buildAddressRow('City / Town', effectivePermanentCity),
+                  _buildAddressRow('District', effectivePermanentDistrict),
+                  _buildAddressRow('State', effectivePermanentState),
+                  _buildAddressRow('PIN Code', effectivePermanentPin),
+                ],
+              ),
+              SizedBox(height: 30.h),
+            ],
+          ),
         ),
       ),
     );

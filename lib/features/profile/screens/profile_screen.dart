@@ -23,6 +23,7 @@ import '../../../core/services/api_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'address_screen.dart';
 import 'edit_profile_screen.dart';
+import 'payslip_screen.dart';
 
 
 class ProfileScreen extends StatefulWidget {
@@ -142,6 +143,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 SizedBox(height: 8.h),
                 _buildSettingsCard([
                   _SettingItem(
+                    Icons.receipt_long_rounded,
+                    'Pay Slip',
+                    const Color(0xFF0284C7),
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PayslipScreen()),
+                    ),
+                  ),
+                  _SettingItem(
                     Icons.home_outlined,
                     'Address',
                     AppColors.primary,
@@ -159,18 +169,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
                     ),
                   ),
-                  _SettingItem(Icons.account_balance_wallet_outlined, 'Leave Balance', AppColors.success, () {
-                    Navigator.pushNamed(context, '/leave-balance');
-                  }),
                   _SettingItem(Icons.event_note_outlined, 'Leave Management', AppColors.primary, () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const EmployeeLeaveScreen()),
                     );
                   }),
-                  _SettingItem(Icons.phonelink_setup_rounded, 'Request Device Change', AppColors.warning, () {
-                    _showDeviceChangeDialog(context, user);
-                  }),
+                  // _SettingItem(Icons.phonelink_setup_rounded, 'Request Device Change', AppColors.warning, () {
+                  //   _showDeviceChangeDialog(context, user);
+                  // }),
                 ]),
                 SizedBox(height: 20.h),
 
@@ -500,128 +507,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Icon(Icons.logout, color: AppColors.error, size: 20.sp),
             SizedBox(width: 8.w),
             Text('Logout', style: GoogleFonts.poppins(fontSize: 15.sp, fontWeight: FontWeight.w600, color: AppColors.error)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showDeviceChangeDialog(BuildContext context, AuthUser? user) {
-    final empCode = (user?.empCode.isNotEmpty == true) ? user!.empCode : (user?.id ?? 'N/A');
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24.r)),
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        contentPadding: EdgeInsets.fromLTRB(24.w, 24.h, 24.w, 20.h),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Icon
-            Container(
-              padding: EdgeInsets.all(16.r),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withOpacity(0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.admin_panel_settings_rounded,
-                color: AppColors.warning,
-                size: 36.sp,
-              ),
-            ),
-            SizedBox(height: 16.h),
-
-            // Title
-            Text(
-              'Contact Administrator',
-              style: GoogleFonts.poppins(
-                fontSize: 18.sp,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: 8.h),
-
-            // Message
-            Text(
-              'For security and attendance verification, device registration cannot be changed directly from the mobile app.',
-              style: GoogleFonts.poppins(
-                fontSize: 13.sp,
-                color: AppColors.textSecondary,
-                height: 1.45,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: 16.h),
-
-            // Info Box
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(14.r),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(14.r),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.badge_outlined, size: 16.sp, color: AppColors.primary),
-                      SizedBox(width: 6.w),
-                      Text(
-                        'Employee ID: $empCode',
-                        style: GoogleFonts.poppins(
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 6.h),
-                  Text(
-                    'Please contact your HR / System Administrator with your Employee ID to unbind or change your registered device.',
-                    style: GoogleFonts.poppins(
-                      fontSize: 11.5.sp,
-                      color: AppColors.textSecondary,
-                      height: 1.35,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 20.h),
-
-            // Action Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: EdgeInsets.symmetric(vertical: 13.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14.r),
-                  ),
-                ),
-                child: Text(
-                  'Understood',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),

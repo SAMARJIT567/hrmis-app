@@ -25,6 +25,7 @@ class AuthUser {
   final String? registeredDeviceId;
   final String? deviceName;
   final String? attendanceFlag;
+  final String? roster;
 
   const AuthUser({
     required this.id,
@@ -45,6 +46,7 @@ class AuthUser {
     this.registeredDeviceId,
     this.deviceName,
     this.attendanceFlag,
+    this.roster,
     this.rawData,
   });
 
@@ -73,27 +75,56 @@ class AuthUser {
   String? get uanNo => rawData?['uan_no']?.toString();
 
   // Present Address getters
-  String? get presentAddress1 => rawData?['present_address_1']?.toString();
-  String? get presentAddress2 => rawData?['present_address_2']?.toString();
-  String? get presentLandmark => rawData?['present_address_landmark']?.toString();
-  String? get presentPs => rawData?['present_ps']?.toString();
-  String? get presentPo => rawData?['present_po']?.toString();
-  String? get presentCity => rawData?['present_city']?.toString();
-  String? get presentDistrict => rawData?['present_district']?.toString();
-  String? get presentState => rawData?['present_state']?.toString();
-  String? get presentPin => rawData?['present_pin']?.toString();
+  String? get presentAddress1 => rawData?['present_address_1']?.toString() ??
+      rawData?['present_address1']?.toString() ??
+      rawData?['present_address']?.toString() ??
+      rawData?['address_1']?.toString() ??
+      rawData?['address1']?.toString();
+  String? get presentAddress2 => rawData?['present_address_2']?.toString() ??
+      rawData?['present_address2']?.toString() ??
+      rawData?['address_2']?.toString();
+  String? get presentLandmark => rawData?['present_address_landmark']?.toString() ??
+      rawData?['present_landmark']?.toString() ??
+      rawData?['landmark']?.toString();
+  String? get presentPs => rawData?['present_ps']?.toString() ??
+      rawData?['present_police_station']?.toString() ??
+      rawData?['police_station']?.toString();
+  String? get presentPo => rawData?['present_po']?.toString() ??
+      rawData?['present_post_office']?.toString() ??
+      rawData?['post_office']?.toString();
+  String? get presentCity => rawData?['present_city']?.toString() ??
+      rawData?['city']?.toString();
+  String? get presentDistrict => rawData?['present_district']?.toString() ??
+      rawData?['district']?.toString();
+  String? get presentState => rawData?['present_state']?.toString() ??
+      rawData?['state']?.toString();
+  String? get presentPin => rawData?['present_pin']?.toString() ??
+      rawData?['present_pin_code']?.toString() ??
+      rawData?['present_pincode']?.toString() ??
+      rawData?['pin']?.toString() ??
+      rawData?['pincode']?.toString() ??
+      rawData?['pin_code']?.toString();
 
   // Permanent Address getters
-  String? get permanentAddress1 => rawData?['permanent_address_1']?.toString();
-  String? get permanentAddress2 => rawData?['permanent_address_2']?.toString();
-  String? get permanentAddress3 => rawData?['permanent_address_3']?.toString();
-  String? get permanentLandmark => rawData?['permanent_address_landmark']?.toString();
-  String? get permanentPs => rawData?['permanent_ps']?.toString();
-  String? get permanentPo => rawData?['permanent_po']?.toString();
+  String? get permanentAddress1 => rawData?['permanent_address_1']?.toString() ??
+      rawData?['permanent_address1']?.toString() ??
+      rawData?['permanent_address']?.toString();
+  String? get permanentAddress2 => rawData?['permanent_address_2']?.toString() ??
+      rawData?['permanent_address2']?.toString();
+  String? get permanentAddress3 => rawData?['permanent_address_3']?.toString() ??
+      rawData?['permanent_address3']?.toString();
+  String? get permanentLandmark => rawData?['permanent_address_landmark']?.toString() ??
+      rawData?['permanent_landmark']?.toString();
+  String? get permanentPs => rawData?['permanent_ps']?.toString() ??
+      rawData?['permanent_police_station']?.toString();
+  String? get permanentPo => rawData?['permanent_po']?.toString() ??
+      rawData?['permanent_post_office']?.toString();
   String? get permanentCity => rawData?['permanent_city']?.toString();
   String? get permanentDistrict => rawData?['permanent_district']?.toString();
   String? get permanentState => rawData?['permanent_state']?.toString();
-  String? get permanentPin => rawData?['permanent_pin']?.toString();
+  String? get permanentPin => rawData?['permanent_pin']?.toString() ??
+      rawData?['permanent_pin_code']?.toString() ??
+      rawData?['permanent_pincode']?.toString();
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     String resolvedRole = 'employee';
@@ -120,9 +151,32 @@ class AuthUser {
       }
     }
 
+    String resolvedName = json['name']?.toString() ?? '';
+    final rawEmpData = (json['raw_employee'] != null && json['raw_employee'] is Map)
+        ? json['raw_employee'] as Map
+        : (json['employee'] != null && json['employee'] is Map)
+            ? json['employee'] as Map
+            : json;
+    final f = (rawEmpData['first_name'] ?? '').toString().trim();
+    final m = (rawEmpData['middle_name'] ?? '').toString().trim();
+    final l = (rawEmpData['last_name'] ?? '').toString().trim();
+    final parts = [f, m, l].where((s) => s.isNotEmpty && s.toLowerCase() != 'null').toList();
+    if (parts.isNotEmpty) {
+      resolvedName = parts.join(' ');
+    }
+
+    final Map<String, dynamic> combinedRaw = {};
+    if (json['raw_employee'] != null && json['raw_employee'] is Map) {
+      combinedRaw.addAll(Map<String, dynamic>.from(json['raw_employee'] as Map));
+    }
+    if (json['employee'] != null && json['employee'] is Map) {
+      combinedRaw.addAll(Map<String, dynamic>.from(json['employee'] as Map));
+    }
+    combinedRaw.addAll(json);
+
     return AuthUser(
       id: json['id']?.toString() ?? '',
-      name: json['name'] ?? '',
+      name: resolvedName,
       email: json['email'] ?? '',
       role: resolvedRole,
       department: json['department'] ?? '',
@@ -139,9 +193,8 @@ class AuthUser {
       registeredDeviceId: json['registered_device_id']?.toString(),
       deviceName: json['device_name']?.toString(),
       attendanceFlag: json['attendance_flag']?.toString(),
-      rawData: json['raw_employee'] != null && json['raw_employee'] is Map
-          ? Map<String, dynamic>.from(json['raw_employee'] as Map)
-          : json,
+      roster: json['roster']?.toString(),
+      rawData: combinedRaw,
     );
   }
 
@@ -164,6 +217,7 @@ class AuthUser {
     'registered_device_id': registeredDeviceId,
     'device_name': deviceName,
     'attendance_flag': attendanceFlag,
+    'roster': roster,
     'raw_employee': rawData,
   };
 }
@@ -265,6 +319,7 @@ class AuthProvider extends ChangeNotifier {
 
       final token = response['token'] as String?;
       final userData = response['user'] as Map<String, dynamic>?;
+      final empData = response['employee'] as Map<String, dynamic>?;
 
       if (token == null || userData == null) {
         _errorMessage = 'Invalid server response';
@@ -273,13 +328,19 @@ class AuthProvider extends ChangeNotifier {
         return false;
       }
 
+      final Map<String, dynamic> combinedUserData = Map<String, dynamic>.from(userData);
+      if (empData != null) {
+        combinedUserData.addAll(empData);
+        combinedUserData['raw_employee'] = empData;
+      }
+
       _token = token;
-      _currentUser = AuthUser.fromJson(userData);
+      _currentUser = AuthUser.fromJson(combinedUserData);
       _isLoggedIn = true;
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('jwt_token', token);
-      await prefs.setString('user_data', jsonEncode(userData));
+      await prefs.setString('user_data', jsonEncode(combinedUserData));
       if (rememberMe) {
         await prefs.setString('user_email', email);
       }
@@ -355,21 +416,79 @@ class AuthProvider extends ChangeNotifier {
     return prefs.getString('profile_image_${_currentUser!.id}');
   }
 
+  Future<bool> updateAddress(Map<String, dynamic> addressFields) async {
+    if (_currentUser == null) return false;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      // 1. Call Backend API
+      try {
+        await _apiService.updateAddress(addressFields);
+      } catch (apiErr) {
+        debugPrint('⚠️ [AuthProvider] updateAddress backend warning: $apiErr');
+      }
+
+      // 2. Update local raw data and user model
+      final Map<String, dynamic> updatedRaw = Map<String, dynamic>.from(_currentUser!.rawData ?? {});
+      updatedRaw.addAll(addressFields);
+
+      _currentUser = AuthUser(
+        id: _currentUser!.id,
+        name: _currentUser!.name,
+        email: _currentUser!.email,
+        role: _currentUser!.role,
+        department: _currentUser!.department,
+        designation: _currentUser!.designation,
+        empCode: _currentUser!.empCode,
+        avatarUrl: _currentUser!.avatarUrl,
+        gender: _currentUser!.gender,
+        survivingChildren: _currentUser!.survivingChildren,
+        isActive: _currentUser!.isActive,
+        joiningDate: _currentUser!.joiningDate,
+        employeeType: _currentUser!.employeeType,
+        zoneIds: _currentUser!.zoneIds,
+        noZoneRequired: _currentUser!.noZoneRequired,
+        registeredDeviceId: _currentUser!.registeredDeviceId,
+        deviceName: _currentUser!.deviceName,
+        attendanceFlag: _currentUser!.attendanceFlag,
+        roster: _currentUser!.roster,
+        rawData: updatedRaw,
+      );
+
+      // 3. Save to SharedPreferences for offline persistence
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_data', jsonEncode(_currentUser!.toJson()));
+
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<void> fetchProfile({bool silent = false}) async {
-    if (_currentUser == null || isAdmin) return;
+    if (_currentUser == null) return;
     if (!silent) {
       _isLoading = true;
       notifyListeners();
     }
     try {
       final response = await _apiService.getProfile();
-      final userData = response['user'];
-      final empData = response['employee'];
+      final userData = response['user'] ?? response['data']?['user'] ?? response['data'];
+      final empData = response['employee'] ?? response['data']?['employee'] ?? (userData is Map ? userData['employee'] : null);
+      final addressData = response['address'] ?? response['addresses'] ?? response['data']?['address'] ?? response['data']?['addresses'];
 
-      if (userData != null) {
+      if (userData != null && userData is Map) {
         final Map<String, dynamic> merged = Map<String, dynamic>.from(userData as Map<String, dynamic>);
-        if (empData != null) {
+        if (empData != null && empData is Map) {
           final empMap = empData as Map<String, dynamic>;
+          merged.addAll(empMap);
           merged['gender'] = empMap['gender'];
           merged['emp_code'] = empMap['code'] ?? userData['emp_code'];
           merged['mobile_number'] = empMap['mobile_number'];
@@ -384,13 +503,14 @@ class AuthProvider extends ChangeNotifier {
             merged['avatar_url'] = path.startsWith('http') ? path : '$origin/$cleanPath';
           }
 
-          if (empMap['first_name'] != null && empMap['first_name'].toString().trim().isNotEmpty) {
-            final fName = empMap['first_name'].toString().trim();
-            final lName = (empMap['last_name'] ?? '').toString().trim();
-            final fullName = '$fName $lName'.trim();
-            if (fullName.isNotEmpty) {
-              merged['name'] = fullName;
-            }
+          final fName = (empMap['first_name'] ?? '').toString().trim();
+          final mName = (empMap['middle_name'] ?? '').toString().trim();
+          final lName = (empMap['last_name'] ?? '').toString().trim();
+          final fullNameParts = [fName, mName, lName]
+              .where((s) => s.isNotEmpty && s.toLowerCase() != 'null')
+              .toList();
+          if (fullNameParts.isNotEmpty) {
+            merged['name'] = fullNameParts.join(' ');
           }
 
           String? deptName;
@@ -446,7 +566,100 @@ class AuthProvider extends ChangeNotifier {
           if (desigName != null && desigName.isNotEmpty) {
             merged['designation'] = desigName;
           }
+
+          // Also check relations inside employee for addresses
+          final empAddresses = empMap['addresses'] ?? empMap['address'];
+          if (empAddresses != null) {
+            if (empAddresses is Map) {
+              merged.addAll(Map<String, dynamic>.from(empAddresses));
+            } else if (empAddresses is List) {
+              for (final addr in empAddresses) {
+                if (addr is Map) {
+                  final type = addr['type']?.toString().toLowerCase() ?? addr['address_type']?.toString().toLowerCase();
+                  if (type == 'present' || type == '1' || type == 'current') {
+                    merged['present_address_1'] = addr['address_1'] ?? addr['address1'] ?? addr['address'];
+                    merged['present_address_2'] = addr['address_2'] ?? addr['address2'];
+                    merged['present_city'] = addr['city'];
+                    merged['present_district'] = addr['district'];
+                    merged['present_state'] = addr['state'];
+                    merged['present_pin'] = addr['pin'] ?? addr['pincode'] ?? addr['pin_code'] ?? addr['zip'];
+                    merged['present_ps'] = addr['police_station'] ?? addr['ps'];
+                    merged['present_po'] = addr['post_office'] ?? addr['po'];
+                    merged['present_landmark'] = addr['landmark'];
+                  } else if (type == 'permanent' || type == '2') {
+                    merged['permanent_address_1'] = addr['address_1'] ?? addr['address1'] ?? addr['address'];
+                    merged['permanent_address_2'] = addr['address_2'] ?? addr['address2'];
+                    merged['permanent_address_3'] = addr['address_3'] ?? addr['address3'];
+                    merged['permanent_city'] = addr['city'];
+                    merged['permanent_district'] = addr['district'];
+                    merged['permanent_state'] = addr['state'];
+                    merged['permanent_pin'] = addr['pin'] ?? addr['pincode'] ?? addr['pin_code'] ?? addr['zip'];
+                    merged['permanent_ps'] = addr['police_station'] ?? addr['ps'];
+                    merged['permanent_po'] = addr['post_office'] ?? addr['po'];
+                    merged['permanent_landmark'] = addr['landmark'];
+                  }
+                }
+              }
+            }
+          }
+
           merged['raw_employee'] = empMap;
+        }
+
+        // Check top-level address relations
+        if (addressData != null) {
+          if (addressData is Map) {
+            merged.addAll(Map<String, dynamic>.from(addressData));
+          } else if (addressData is List) {
+            for (final addr in addressData) {
+              if (addr is Map) {
+                final type = addr['type']?.toString().toLowerCase() ?? addr['address_type']?.toString().toLowerCase();
+                if (type == 'present' || type == '1' || type == 'current') {
+                  merged['present_address_1'] = addr['address_1'] ?? addr['address1'] ?? addr['address'];
+                  merged['present_address_2'] = addr['address_2'] ?? addr['address2'];
+                  merged['present_city'] = addr['city'];
+                  merged['present_district'] = addr['district'];
+                  merged['present_state'] = addr['state'];
+                  merged['present_pin'] = addr['pin'] ?? addr['pincode'] ?? addr['pin_code'] ?? addr['zip'];
+                  merged['present_ps'] = addr['police_station'] ?? addr['ps'];
+                  merged['present_po'] = addr['post_office'] ?? addr['po'];
+                  merged['present_landmark'] = addr['landmark'];
+                } else if (type == 'permanent' || type == '2') {
+                  merged['permanent_address_1'] = addr['address_1'] ?? addr['address1'] ?? addr['address'];
+                  merged['permanent_address_2'] = addr['address_2'] ?? addr['address2'];
+                  merged['permanent_address_3'] = addr['address_3'] ?? addr['address3'];
+                  merged['permanent_city'] = addr['city'];
+                  merged['permanent_district'] = addr['district'];
+                  merged['permanent_state'] = addr['state'];
+                  merged['permanent_pin'] = addr['pin'] ?? addr['pincode'] ?? addr['pin_code'] ?? addr['zip'];
+                  merged['permanent_ps'] = addr['police_station'] ?? addr['ps'];
+                  merged['permanent_po'] = addr['post_office'] ?? addr['po'];
+                  merged['permanent_landmark'] = addr['landmark'];
+                }
+              }
+            }
+          }
+        }
+
+        // Also sync leave-specific assignment settings (roster, no_zone_required, zone_ids)
+        try {
+          final leaveUser = await _apiService.getLeaveUser();
+          if (leaveUser != null) {
+            if (leaveUser['roster'] != null) {
+              merged['roster'] = leaveUser['roster'].toString();
+            }
+            if (leaveUser['no_zone_required'] != null) {
+              merged['no_zone_required'] = leaveUser['no_zone_required'].toString();
+            }
+            if (leaveUser['zone_ids'] != null) {
+              merged['zone_ids'] = leaveUser['zone_ids'].toString();
+            }
+            if (leaveUser['attendance_flag'] != null) {
+              merged['attendance_flag'] = leaveUser['attendance_flag'].toString();
+            }
+          }
+        } catch (e) {
+          debugPrint('⚠️ Could not sync leave user profile: $e');
         }
         
         _currentUser = AuthUser.fromJson(merged);

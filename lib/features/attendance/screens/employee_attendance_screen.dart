@@ -33,7 +33,6 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
   late int _leaveFilterYear;
   final List<int> _yearsList = [];
   bool _isLocationDialogShowing = false;
-  bool _showLogOutAgain = false;
 
   @override
   void initState() {
@@ -143,96 +142,116 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
     final user = auth.currentUser;
     _initializeYearsList(user?.joiningDate);
 
+    final attendanceProvider = context.read<EmployeeAttendanceProvider>();
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          _buildStickyHeader(user, context),
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                _buildTodayCard(context),
-                _buildQuickActions(context),
-                _buildStatsRow(),
-                _buildLeaveOverviewSection(context),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () async {
+          await Future.wait([
+            attendanceProvider.loadMyAttendance(),
+            auth.fetchProfile(silent: true),
+          ]);
+        },
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          slivers: [
+            _buildStickyHeader(user, context),
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  _buildTodayCard(context),
+                  _buildQuickActions(context),
+                  _buildStatsRow(),
+                  _buildLeaveOverviewSection(context),
 
-                SizedBox(height: 20.h),
-              ],
+                  SizedBox(height: 20.h),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildStickyHeader(AuthUser? user, BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
-    final headerHeight = topPadding + 62.h;
-
     return SliverAppBar(
-      expandedHeight: headerHeight,
-      collapsedHeight: headerHeight,
-      toolbarHeight: headerHeight,
       floating: false,
       pinned: true,
       elevation: 0,
       backgroundColor: AppColors.primary,
-      flexibleSpace: FlexibleSpaceBar(
-        title: null,
-        background: Container(
-          decoration: const BoxDecoration(gradient: AppColors.headerGradient),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 8.h),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Welcome Back!', style: GoogleFonts.poppins(fontSize: 12.sp, color: Colors.white70)),
-                            Text(user?.name ?? 'Employee', style: GoogleFonts.poppins(fontSize: 16.sp, fontWeight: FontWeight.w700, color: Colors.white)),
-                          ],
-                        ),
-                      ),
-                      Stack(
-                        children: [
-                          CircleAvatar(
-                            radius: 18.r,
-                            backgroundColor: Colors.white.withOpacity(0.2),
-                            child: Text(AppHelpers.getInitials(user?.name ?? 'Employee'), style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: Colors.white)),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: Container(
-                              width: 8.r,
-                              height: 8.r,
-                              decoration: BoxDecoration(
-                                color: Colors.greenAccent,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AppColors.primary,
-                                  width: 1.5.r,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+      toolbarHeight: 62.h,
+      titleSpacing: 20.w,
+      title: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Welcome Back!',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.sp,
+                    color: Colors.white70,
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  user?.name ?? 'Employee',
+                  style: GoogleFonts.poppins(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
-        ),
+          GestureDetector(
+            onTap: () {
+              context.read<NavigationProvider>().setIndex(2);
+            },
+            behavior: HitTestBehavior.opaque,
+            child: Stack(
+              children: [
+                CircleAvatar(
+                  radius: 18.r,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  child: Text(
+                    AppHelpers.getInitials(user?.name ?? 'Employee'),
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 8.r,
+                    height: 8.r,
+                    decoration: BoxDecoration(
+                      color: Colors.greenAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.primary,
+                        width: 1.5.r,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(gradient: AppColors.headerGradient),
       ),
     );
   }
@@ -294,103 +313,25 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
                     ],
                   ),
                 ),
-              ] else if (!provider.hasCheckedIn) ...[
+              ] else if (!provider.hasCheckedIn || provider.hasCheckedOut) ...[
                 _actionButton(
                   icon: Icons.login_rounded, 
                   label: 'Submit Attendance', 
                   color: AppColors.success, 
                   onTap: () {
+                    context.read<AuthProvider>().fetchProfile(silent: true);
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const CheckInScreen()),
                     );
                   },
                 ),
-              ] else if (!provider.hasCheckedOut || _showLogOutAgain) ...[
+              ] else ...[
                 _actionButton(
                   icon: Icons.logout_rounded, 
                   label: 'Log Out', 
                   color: AppColors.error, 
                   onTap: () => _handleLogOut(context, provider),
-                ),
-                if ((todayRec?.checkIn ?? provider.currentCheckInTime) != null) ...[
-                  SizedBox(height: 12.h),
-                  Text(
-                    'Logged in at: ${todayRec?.checkIn ?? provider.currentCheckInTime}', 
-                    style: GoogleFonts.poppins(fontSize: 12.sp, color: Colors.white70),
-                  ),
-                  if ((todayRec?.lateDuration ?? provider.currentLateDuration)?.isNotEmpty == true) ...[
-                    SizedBox(height: 4.h),
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-                      decoration: BoxDecoration(color: AppColors.warningLight, borderRadius: BorderRadius.circular(12.r)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.access_time, color: AppColors.warning, size: 12.sp),
-                          SizedBox(width: 4.w),
-                          Text(
-                            'Late by: ${todayRec?.lateDuration ?? provider.currentLateDuration}', 
-                            style: GoogleFonts.poppins(fontSize: 10.sp, fontWeight: FontWeight.w600, color: AppColors.warning),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ] else ...[
-                // Today's Attendance Completed confirmation
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.symmetric(vertical: 14.h, horizontal: 16.w),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16.r),
-                    boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 6, offset: const Offset(0, 2))],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle_rounded, color: AppColors.success, size: 22.sp),
-                      SizedBox(width: 8.w),
-                      Text(
-                        'Today\'s Attendance Completed',
-                        style: GoogleFonts.poppins(
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: 10.h),
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _showLogOutAgain = true;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(8.r),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.update_rounded, color: Colors.white70, size: 14.sp),
-                        SizedBox(width: 4.w),
-                        Text(
-                          'Leaving later? Tap to Log Out',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11.sp,
-                            color: Colors.white70,
-                            decoration: TextDecoration.underline,
-                            decorationColor: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ],
@@ -428,8 +369,6 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
 
     try {
       final locService = LocationService();
-      await locService.checkLocationServices();
-      await locService.requestPermission();
       final locationData = await locService.getCurrentLocation();
       final lat = locationData['latitude'] as double? ?? 0.0;
       final lon = locationData['longitude'] as double? ?? 0.0;
@@ -444,9 +383,6 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       }
 
       if (success && context.mounted) {
-        setState(() {
-          _showLogOutAgain = false;
-        });
         AppHelpers.showSuccess(context, 'Logged Out Successfully!');
       }
     } catch (e) {
@@ -565,7 +501,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       builder: (_, provider, __) {
         final now = DateTime.now();
         final Set<String> uniqueYearlyPresentDates = {};
-        final Set<String> uniqueYearlyLateDates = {};
+        final Set<String> uniqueMonthlyPresentDates = {};
 
         for (final r in provider.records) {
           try {
@@ -580,16 +516,16 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
               final s = r.status.toLowerCase().trim();
               if (s == 'present' || s == 'late' || s == 'late in' || s == 'half day' || s == 'tour' || s == 'early out') {
                 uniqueYearlyPresentDates.add(dateKey);
-              }
-              if (s == 'late' || s == 'late in') {
-                uniqueYearlyLateDates.add(dateKey);
+                if (recordDate.month == now.month) {
+                  uniqueMonthlyPresentDates.add(dateKey);
+                }
               }
             }
           } catch (_) {}
         }
 
         int yearlyPresent = uniqueYearlyPresentDates.length;
-        int yearlyLate = uniqueYearlyLateDates.length;
+        int monthlyPresent = uniqueMonthlyPresentDates.length;
 
         return Container(
           margin: EdgeInsets.symmetric(horizontal: 16.r),
@@ -601,9 +537,9 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
           ),
           child: Row(
             children: [
-              _statItem('Present (Yearly)', yearlyPresent, AppColors.success),
+              _statItem('Present (This Month)', monthlyPresent, AppColors.primary),
               _statDivider(),
-              _statItem('Late (Yearly)', yearlyLate, AppColors.warning),
+              _statItem('Present (Yearly)', yearlyPresent, AppColors.success),
             ],
           ),
         );

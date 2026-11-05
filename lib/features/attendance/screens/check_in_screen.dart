@@ -32,6 +32,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
   bool _isCameraInitialized = false;
+  String? _cameraErrorMessage;
   
   double? _latitude;
   double? _longitude;
@@ -43,6 +44,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   bool _showShutterFlash = false;
 
   List<dynamic> _assignedZones = [];
+  String? _noZoneRequiredFromApi;
+  String? _leaveUserRoster;
 
   @override
   void initState() {
@@ -50,82 +53,164 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _initializeAll();
   }
 
-  Future<void> _initializeAll() async {
-    if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-      _isLocationError = false;
-      _locationStatus = 'Initializing services...';
-    });
-    
-    // 0. Load Office Settings from Backend
+  Future<void> _initializeCamera() async {
     try {
-      await context.read<OfficeSettingsProvider>().fetchOfficeSettings();
-    } catch (e) {
-      debugPrint('❌ Failed to fetch office settings: $e');
-    }
-    
-    // Load assigned zones
-    try {
-      final zoneResponse = await _api.getZones();
-      if (zoneResponse.containsKey('zones')) {
-        _assignedZones = zoneResponse['zones'] as List<dynamic>;
+      if (mounted) {
+        setState(() {
+          _cameraErrorMessage = null;
+          _isCameraInitialized = false;
+        });
       }
-    } catch (e) {
-      debugPrint('❌ Failed to fetch user zones: $e');
-    }
-    
-    // 1. Camera Init
-    try {
       _cameras = await availableCameras();
       if (_cameras != null && _cameras!.isNotEmpty) {
         final frontCamera = _cameras!.firstWhere(
           (camera) => camera.lensDirection == CameraLensDirection.front,
           orElse: () => _cameras![0],
         );
-        _cameraController = CameraController(frontCamera, ResolutionPreset.high, enableAudio: false);
+        _cameraController = CameraController(
+          frontCamera, 
+          ResolutionPreset.medium, 
+          enableAudio: false,
+        );
         await _cameraController!.initialize();
-        if (mounted) setState(() => _isCameraInitialized = true);
+        if (mounted) {
+          setState(() {
+            _isCameraInitialized = true;
+            _cameraErrorMessage = null;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _cameraErrorMessage = 'No camera found on this device.';
+          });
+        }
       }
     } catch (e) {
       debugPrint('❌ Camera error: $e');
+      if (mounted) {
+        setState(() {
+          _cameraErrorMessage = 'Camera permission required. Please allow camera access in App Settings.';
+        });
+      }
     }
+  }
 
-    // 2. Location Lock
-    await _fetchGPSCoordinates();
+  Future<void> _initializeAll() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _isLocationError = false;
+      _locationStatus = 'Connecting camera & GPS...';
+    });
+    
+    // 1. Parallel Execution of All Backend Sync (Settings, Profile, Zones, Leave User)
+    final syncBackendFuture = () async {
+      try {
+        final results = await Future.wait([
+          context.read<OfficeSettingsProvider>().fetchOfficeSettings().catchError((e) {
+            debugPrint('⚠️ fetchOfficeSettings: $e');
+          }),
+          context.read<AuthProvider>().fetchProfile(silent: true).catchError((e) {
+            debugPrint('⚠️ fetchProfile: $e');
+          }),
+          _api.getZones().catchError((e) {
+            debugPrint('⚠️ getZones: $e');
+            return <String, dynamic>{};
+          }),
+          _api.getLeaveUser().catchError((e) {
+            debugPrint('⚠️ getLeaveUser: $e');
+            return null;
+          }),
+        ]);
+
+        final Map<String, dynamic> zoneResponse = (results[2] as Map<String, dynamic>?) ?? {};
+        final Map<String, dynamic>? leaveUser = results[3] as Map<String, dynamic>?;
+
+        if (zoneResponse.containsKey('zones')) {
+          _assignedZones = zoneResponse['zones'] as List<dynamic>;
+        }
+        if (zoneResponse.containsKey('no_zone_required')) {
+          _noZoneRequiredFromApi = zoneResponse['no_zone_required']?.toString();
+        }
+        if (leaveUser != null) {
+          if (leaveUser['roster'] != null) {
+            _leaveUserRoster = leaveUser['roster'].toString();
+          }
+          if (leaveUser['no_zone_required'] != null) {
+            _noZoneRequiredFromApi = leaveUser['no_zone_required'].toString();
+          }
+        }
+      } catch (e) {
+        debugPrint('❌ Sync error: $e');
+      }
+    }();
+
+    // 2. Parallel Camera Init
+    final cameraInitFuture = _initializeCamera();
+
+    // 3. Parallel GPS Lock
+    final gpsFuture = _fetchGPSCoordinates();
+
+    // Wait for all in parallel
+    await Future.wait([
+      syncBackendFuture,
+      cameraInitFuture,
+      gpsFuture,
+    ]);
     
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  Future<void> _refreshStatusAndLocation() async {
+    if (!mounted) return;
+    setState(() {
+      _locationStatus = 'Syncing permissions & GPS...';
+    });
+
+    try {
+      final results = await Future.wait([
+        context.read<OfficeSettingsProvider>().fetchOfficeSettings(),
+        context.read<AuthProvider>().fetchProfile(silent: true),
+        _api.getZones(),
+        _api.getLeaveUser(),
+      ]);
+      final Map<String, dynamic> zoneResponse = (results[2] as Map<String, dynamic>?) ?? {};
+      final Map<String, dynamic>? leaveUser = results[3] as Map<String, dynamic>?;
+
+      if (mounted) {
+        setState(() {
+          if (zoneResponse.containsKey('zones')) {
+            _assignedZones = zoneResponse['zones'] as List<dynamic>;
+          }
+          if (zoneResponse.containsKey('no_zone_required')) {
+            _noZoneRequiredFromApi = zoneResponse['no_zone_required']?.toString();
+          }
+          if (leaveUser != null) {
+            if (leaveUser['roster'] != null) {
+              _leaveUserRoster = leaveUser['roster'].toString();
+            }
+            if (leaveUser['no_zone_required'] != null) {
+              _noZoneRequiredFromApi = leaveUser['no_zone_required'].toString();
+            }
+          }
+        });
+      }
+      debugPrint('🔄 [_refreshStatusAndLocation] leaveUser roster: $_leaveUserRoster, no_zone: $_noZoneRequiredFromApi');
+    } catch (e) {
+      debugPrint('⚠️ Sync error: $e');
+    }
+
+    await _fetchGPSCoordinates();
   }
 
   Future<void> _fetchGPSCoordinates() async {
     try {
       if (mounted) {
         setState(() {
-          _locationStatus = 'Searching GPS satellites...';
+          _locationStatus = 'Locking GPS satellites...';
           _isLocationError = false;
         });
-      }
-
-      final servicesEnabled = await _locationService.checkLocationServices();
-      if (!servicesEnabled) {
-        if (mounted) {
-          setState(() {
-            _locationStatus = 'Location services disabled';
-            _isLocationError = true;
-          });
-        }
-        return;
-      }
-
-      final permissionGranted = await _locationService.requestPermission();
-      if (!permissionGranted) {
-        if (mounted) {
-          setState(() {
-            _locationStatus = 'Location permission denied';
-            _isLocationError = true;
-          });
-        }
-        return;
       }
 
       final locationData = await _locationService.getCurrentLocation();
@@ -135,7 +220,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           _longitude = locationData['longitude'] as double?;
           
           if (_latitude != null && _latitude != 0.0) {
-            _locationStatus = 'GPS lock stable (3m accuracy)';
+            _locationStatus = 'GPS lock stable';
             _isLocationError = false;
           } else {
             _locationStatus = 'Failed to lock GPS signal';
@@ -220,7 +305,45 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final auth = context.watch<AuthProvider>();
     final user = auth.currentUser;
 
-    final bool noGeofenceRequired = user?.noZoneRequired?.toLowerCase() == 'yes' || !settings.isLocationTrackingEnabled;
+    // 1. Roster Check (from Employee Roster Assignment List /shift-emp):
+    // Requirement: "jisko office me asign hua he sirf wohi office me attendence de sakta he
+    // jisko koi asign nhi hua he yani nul ya blank he toh woh kahi se bhi attendce de sake"
+    final String? effectiveRoster = _leaveUserRoster ?? user?.roster ?? user?.rawData?['roster']?.toString();
+
+    bool isAssignedToOffice(String? r) {
+      if (r == null) return false;
+      final clean = r.trim().toLowerCase();
+      if (clean.isEmpty ||
+          clean == 'null' ||
+          clean == '0' ||
+          clean == 'select roster' ||
+          clean == 'none' ||
+          clean == 'unassigned' ||
+          clean == 'false' ||
+          clean == 'no') {
+        return false;
+      }
+      final numVal = int.tryParse(clean);
+      if (numVal != null) {
+        return numVal > 0;
+      }
+      return true;
+    }
+
+    final bool hasOfficeRoster = isAssignedToOffice(effectiveRoster);
+
+    // 2. Check if no zone is required (from leave API or user profile)
+    final String? effectiveNoZone = _noZoneRequiredFromApi ?? user?.noZoneRequired;
+    final bool isNoZoneApplicable = effectiveNoZone?.toLowerCase() == 'yes' ||
+        effectiveNoZone == '1' ||
+        effectiveNoZone?.toLowerCase() == 'true';
+
+    // Geofence is ONLY required IF the employee was explicitly assigned to Office AND does not have No Zone Applicable!
+    final bool noGeofenceRequired = !hasOfficeRoster ||
+        isNoZoneApplicable ||
+        !settings.isLocationTrackingEnabled;
+
+    debugPrint('🔍 [CheckIn Build] User: ${user?.empCode} (${user?.name}) | roster: "$effectiveRoster" | hasOfficeRoster: $hasOfficeRoster | isNoZoneApplicable: $isNoZoneApplicable | noGeofenceRequired: $noGeofenceRequired');
 
     // Calculate distance and geofence status
     double distance = 0.0;
@@ -230,7 +353,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
     if (noGeofenceRequired) {
       isWithinGeofence = true;
-      activeOfficeName = 'No Zone Required';
+      activeOfficeName = isNoZoneApplicable ? 'No Zone Required' : 'Anywhere';
       if (_latitude != null && _longitude != null && _assignedZones.isNotEmpty) {
         // Fallback to closest zone for displaying on map visualizer
         double minDistance = double.infinity;
@@ -389,7 +512,19 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             ),
                           ),
                         ),
-                        SizedBox(width: 40.w), // Balance back button
+                        ClipOval(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            child: Container(
+                              color: Colors.white.withOpacity(0.2),
+                              child: IconButton(
+                                icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 20),
+                                tooltip: 'Refresh permissions & location',
+                                onPressed: _refreshStatusAndLocation,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -480,6 +615,75 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   Widget _buildFullscreenCamera() {
+    if (_cameraErrorMessage != null) {
+      return Container(
+        color: const Color(0xFF121826),
+        padding: EdgeInsets.symmetric(horizontal: 24.w),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: EdgeInsets.all(16.r),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.videocam_off_rounded, color: AppColors.error, size: 36.sp),
+              ),
+              SizedBox(height: 16.h),
+              Text(
+                'Camera Access Required',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 8.h),
+              Text(
+                _cameraErrorMessage!,
+                style: GoogleFonts.poppins(
+                  color: Colors.white70,
+                  fontSize: 12.sp,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 20.h),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () => _locationService.openAppSettings(),
+                    icon: Icon(Icons.settings_outlined, size: 16.sp),
+                    label: Text('Open Settings', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.r)),
+                    ),
+                  ),
+                  SizedBox(width: 10.w),
+                  OutlinedButton.icon(
+                    onPressed: _initializeCamera,
+                    icon: Icon(Icons.refresh_rounded, size: 16.sp, color: Colors.white),
+                    label: Text('Retry', style: GoogleFonts.poppins(fontSize: 12.sp, color: Colors.white)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Colors.white38),
+                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.r)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (!_isCameraInitialized || _cameraController == null || !_cameraController!.value.isInitialized) {
       return Container(
         color: Colors.black,
@@ -708,14 +912,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
       return SizedBox(
         width: double.infinity,
         child: ElevatedButton.icon(
-          onPressed: null,
-          icon: Icon(Icons.gps_off_rounded, size: 18.sp, color: Colors.white70),
+          onPressed: _isLocationError ? _refreshStatusAndLocation : null,
+          icon: Icon(Icons.gps_off_rounded, size: 18.sp, color: Colors.white),
           label: Text(
-            _isLocationError ? 'Location Access Required' : 'Locking GPS signal...',
-            style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white70)
+            _isLocationError ? 'Location Access Required (Tap to retry)' : 'Locking GPS signal...',
+            style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.grey[400],
+            backgroundColor: _isLocationError ? const Color(0xFFD32F2F) : Colors.grey[400],
             disabledBackgroundColor: Colors.grey[400],
             padding: EdgeInsets.symmetric(vertical: 14.h),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
@@ -729,10 +933,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
       return SizedBox(
         width: double.infinity,
         child: ElevatedButton.icon(
-          onPressed: _fetchGPSCoordinates, // Allow re-fetching to check updated location
+          onPressed: _refreshStatusAndLocation, // Sync fresh permissions & GPS location
           icon: Icon(Icons.location_off_rounded, size: 18.sp, color: Colors.white),
           label: Text(
-            'You are not in office location',
+            'Not in office (Tap to sync)',
             style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)
           ),
           style: ElevatedButton.styleFrom(
@@ -799,6 +1003,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
               Navigator.pop(context);
             }
           } catch (e) {
+            debugPrint('❌ [CheckIn Error] $e');
             if (mounted) {
               AppHelpers.showError(context, e.toString());
             }

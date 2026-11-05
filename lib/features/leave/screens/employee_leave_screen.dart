@@ -1,7 +1,7 @@
 // ============================================================
 // 📁 lib/features/leave/screens/employee_leave_screen.dart
 // ============================================================
-// Leave Screen - NO BOTTOM NAVIGATION (Parent se milega)
+// Leave Screen
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -13,11 +13,30 @@ import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/loading_widget.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/leave_provider.dart';
 import '../models/leave_model.dart';
 import '../../attendance/providers/employee_attendance_provider.dart';
+
+void _openLeaveAttachment(BuildContext context, String attachmentPath) async {
+  try {
+    final fullUrl = ApiService().getLeaveFileUrl(attachmentPath);
+    final uri = Uri.parse(fullUrl);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      if (context.mounted) {
+        AppHelpers.showError(context, 'Could not open document viewer');
+      }
+    }
+  } catch (e) {
+    if (context.mounted) {
+      AppHelpers.showError(context, 'Unable to open file: $e');
+    }
+  }
+}
 
 
 // ─── DATA MODELS ─────────────────────────────────────────────
@@ -34,6 +53,7 @@ class EmployeeLeaveRequest {
   final String? medicalCertificate;
   final String? fitnessCertificate;
   final String? joiningDate;
+  final String? attachment;
 
   const EmployeeLeaveRequest({
     required this.id,
@@ -47,12 +67,14 @@ class EmployeeLeaveRequest {
     this.medicalCertificate,
     this.fitnessCertificate,
     this.joiningDate,
+    this.attachment,
   });
 
   EmployeeLeaveRequest copyWith({
     String? status,
     String? fitnessCertificate,
     String? joiningDate,
+    String? attachment,
   }) {
     return EmployeeLeaveRequest(
       id: id,
@@ -66,6 +88,7 @@ class EmployeeLeaveRequest {
       medicalCertificate: medicalCertificate,
       fitnessCertificate: fitnessCertificate ?? this.fitnessCertificate,
       joiningDate: joiningDate ?? this.joiningDate,
+      attachment: attachment ?? this.attachment,
     );
   }
 }
@@ -195,6 +218,7 @@ class EmployeeLeaveProvider extends ChangeNotifier {
               reason: r.reason,
               status: r.status,
               appliedOn: r.appliedOn,
+              attachment: r.attachment,
             ))
         .toList();
     
@@ -231,6 +255,8 @@ class EmployeeLeaveProvider extends ChangeNotifier {
     required DateTime toDate, 
     required String reason, 
     double? customDays,
+    String? filePath,
+    String? fileName,
     required LeaveProvider globalProvider,
   }) async {
     _isSubmitting = true;
@@ -247,6 +273,8 @@ class EmployeeLeaveProvider extends ChangeNotifier {
       toDate: toDateStr,
       reason: reason,
       days: days,
+      filePath: filePath,
+      fileName: fileName,
     );
 
     if (success) {
@@ -503,7 +531,7 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
                       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                       padding: EdgeInsets.symmetric(horizontal: 16.r, vertical: 10.r),
                       children: [
-                        _buildLeaveBalanceCard(),
+                        // _buildLeaveBalanceCard(), // Temporarily hidden
                         _buildActionButtons(context),
                         _buildFilterSection(context),
                         _buildPeriodInsightsCard(employeeLeaveProv, attendanceProv),
@@ -697,25 +725,58 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
 
   Widget _buildActionButtons(BuildContext context) {
     final provider = Provider.of<EmployeeLeaveProvider>(context, listen: false);
-    return ElevatedButton.icon(
-      onPressed: () => showModalBottomSheet(
-        context: context, 
-        isScrollControlled: true, 
-        backgroundColor: Colors.transparent, 
-        sheetAnimationStyle: AnimationStyle.noAnimation,
-        builder: (ctx) => ChangeNotifierProvider.value(
-          value: provider, 
-          child: const LeaveApplySheet()
-        )
-      ),
-      icon: Icon(Icons.add, size: 18.sp),
-      label: Text('Apply Leave', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600)),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary, 
-        foregroundColor: Colors.white, 
-        minimumSize: Size(double.infinity, 48.h), 
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))
-      ),
+    return Row(
+      children: [
+        // Tab 1: Apply Leave
+        Expanded(
+          child: ElevatedButton.icon(
+            onPressed: () => showModalBottomSheet(
+              context: context, 
+              isScrollControlled: true, 
+              backgroundColor: Colors.transparent, 
+              sheetAnimationStyle: AnimationStyle.noAnimation,
+              builder: (ctx) => ChangeNotifierProvider.value(
+                value: provider, 
+                child: const LeaveApplySheet(isTour: false),
+              ),
+            ),
+            icon: Icon(Icons.event_note_rounded, size: 17.sp),
+            label: Text('Apply Leave', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary, 
+              foregroundColor: Colors.white, 
+              padding: EdgeInsets.symmetric(vertical: 12.h), 
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+              elevation: 2,
+            ),
+          ),
+        ),
+        SizedBox(width: 10.w),
+        // Tab 2: Apply Tour
+        Expanded(
+          child: ElevatedButton.icon(
+            onPressed: () => showModalBottomSheet(
+              context: context, 
+              isScrollControlled: true, 
+              backgroundColor: Colors.transparent, 
+              sheetAnimationStyle: AnimationStyle.noAnimation,
+              builder: (ctx) => ChangeNotifierProvider.value(
+                value: provider, 
+                child: const LeaveApplySheet(isTour: true),
+              ),
+            ),
+            icon: Icon(Icons.flight_takeoff_rounded, size: 17.sp),
+            label: Text('Apply Tour', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF7C3AED), 
+              foregroundColor: Colors.white, 
+              padding: EdgeInsets.symmetric(vertical: 12.h), 
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+              elevation: 2,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1080,9 +1141,7 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
                     ),
                     SizedBox(height: 8.h),
                     _buildInsightRow(Icons.check_circle_rounded, 'Present', '$presentDays Days', AppColors.success),
-                    SizedBox(height: 6.h),
-                    _buildInsightRow(Icons.watch_later_rounded, 'Late In', '$lateDays Days', AppColors.warning),
-                    SizedBox(height: 6.h),
+                    SizedBox(height: 8.h),
                     _buildInsightRow(Icons.cancel_rounded, 'Absent', '$absentDays Days', AppColors.error),
                   ],
                 ),
@@ -1282,10 +1341,8 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
         ...displayedAttendance.map((record) {
           Color statusColor = AppColors.error;
           final s = record.status.toLowerCase();
-          if (s == 'present') {
+          if (s == 'present' || s == 'late' || s == 'late in') {
             statusColor = AppColors.success;
-          } else if (s == 'late' || s == 'late in') {
-            statusColor = AppColors.warning;
           } else if (s == 'leave') {
             statusColor = Colors.purple;
           } else if (s == 'tour') {
@@ -1293,6 +1350,8 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
           } else if (s == 'half day') {
             statusColor = Colors.blue;
           }
+
+          final displayStatus = (s == 'late' || s == 'late in') ? 'Present' : record.status;
 
           return Container(
             margin: EdgeInsets.only(bottom: 8.h),
@@ -1328,14 +1387,6 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
                           'No punches logged',
                           style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textHint, fontStyle: FontStyle.italic),
                         ),
-                      if (record.lateDuration != null && record.lateDuration!.isNotEmpty)
-                        Padding(
-                          padding: EdgeInsets.only(top: 2.h),
-                          child: Text(
-                            '⏰ Late by: ${record.lateDuration}',
-                            style: GoogleFonts.poppins(fontSize: 10.sp, color: AppColors.warning),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -1344,9 +1395,9 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
                   children: [
                     Container(
                       padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
-                      decoration: BoxDecoration(color: statusColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12.r)),
+                      decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12.r)),
                       child: Text(
-                        record.status,
+                        displayStatus,
                         style: GoogleFonts.poppins(fontSize: 10.sp, fontWeight: FontWeight.w600, color: statusColor),
                       ),
                     ),
@@ -1499,6 +1550,46 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
           SizedBox(height: 6.h),
           Text('${_formatDisplayDate(request.fromDate)} - ${_formatDisplayDate(request.toDate)} (${request.days % 1 == 0 ? request.days.toInt() : request.days} day${request.days > 1 ? 's' : ''})', style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textSecondary)),
           if (request.reason.isNotEmpty) Padding(padding: EdgeInsets.only(top: 4.h), child: Text(request.reason, style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textTertiary), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (request.attachment != null && request.attachment!.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 6.h),
+              child: Row(
+                children: [
+                  Icon(
+                    request.attachment!.toLowerCase().endsWith('.pdf')
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.attach_file_rounded,
+                    size: 13.sp,
+                    color: AppColors.primary,
+                  ),
+                  SizedBox(width: 4.w),
+                  Expanded(
+                    child: Text(
+                      'Attachment: ${request.attachment!.split(RegExp(r"[\\/]")).last}',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10.sp,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => _openLeaveAttachment(context, request.attachment!),
+                    child: Text(
+                      'View File',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10.5.sp,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           SizedBox(height: 10.h),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1553,7 +1644,8 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
 // ─── BOTTOM SHEETS ───────────────────────────────────────────
 
 class LeaveApplySheet extends StatefulWidget {
-  const LeaveApplySheet({super.key});
+  final bool isTour;
+  const LeaveApplySheet({super.key, this.isTour = false});
   @override
   State<LeaveApplySheet> createState() => _LeaveApplySheetState();
 }
@@ -1570,6 +1662,15 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
   bool _isMiscarriage = false;
   DateTime? _deliveryDate;
   String? _uploadedFileName;
+  String? _uploadedFilePath;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isTour) {
+      _selectedLeaveType = 'Tour';
+    }
+  }
 
   double _calculateCurrentDays(EmployeeLeaveProvider provider) {
     if (_selectedLeaveType == 'Casual Leave') return provider.calculateCLDuration(_fromDate, _toDate, isHalfDay: _isHalfDay);
@@ -1625,15 +1726,20 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     if (_selectedLeaveType != 'Commuted Leave') return null;
 
     // Check for adjacent Casual Leave
-    final dateFormat = DateFormat('dd MMM yyyy');
     for (var req in requests) {
       if ((req.status == 'approved' || req.status == 'pending') && req.leaveType == 'Casual Leave') {
         try {
-          final reqFrom = dateFormat.parse(req.fromDate);
-          final reqTo = dateFormat.parse(req.toDate);
-          if (dateFormat.format(from.subtract(const Duration(days: 1))) == dateFormat.format(reqTo) || 
-              dateFormat.format(to.add(const Duration(days: 1))) == dateFormat.format(reqFrom)) {
-            return 'Commuted Leave cannot be taken just before or after Casual Leave (CL).';
+          final reqFrom = _parseRequestDate(req.fromDate);
+          final reqTo = _parseRequestDate(req.toDate);
+          if (reqFrom != null && reqTo != null) {
+            final fMinus1 = from.subtract(const Duration(days: 1));
+            final tPlus1 = to.add(const Duration(days: 1));
+            final rf = DateTime(reqFrom.year, reqFrom.month, reqFrom.day);
+            final rt = DateTime(reqTo.year, reqTo.month, reqTo.day);
+            if ((DateTime(fMinus1.year, fMinus1.month, fMinus1.day) == rt) ||
+                (DateTime(tPlus1.year, tPlus1.month, tPlus1.day) == rf)) {
+              return 'Commuted Leave cannot be taken just before or after Casual Leave (CL).';
+            }
           }
         } catch (_) {}
       }
@@ -1695,27 +1801,46 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     return null;
   }
 
+  DateTime? _parseRequestDate(String dateStr) {
+    if (dateStr.isEmpty) return null;
+    try {
+      if (dateStr.contains(RegExp(r'[a-zA-Z]'))) {
+        return DateFormat('dd MMM yyyy').parse(dateStr);
+      } else {
+        return DateFormat('yyyy-MM-dd').parse(dateStr);
+      }
+    } catch (_) {
+      try {
+        return DateTime.parse(dateStr);
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
   String? _validateActiveLeave(DateTime newFrom, DateTime newTo, List<EmployeeLeaveRequest> requests) {
-    final dateFormat = DateFormat('dd MMM yyyy');
-    
     // Normalize new dates (remove time)
     final nFrom = DateTime(newFrom.year, newFrom.month, newFrom.day);
     final nTo = DateTime(newTo.year, newTo.month, newTo.day);
 
     for (var req in requests) {
-      if (req.status == 'pending' || req.status == 'approved') {
-        try {
-          final existingFrom = dateFormat.parse(req.fromDate);
-          final existingTo = dateFormat.parse(req.toDate);
-          
+      final s = req.status.toLowerCase();
+      if (s == 'pending' || s == 'approved' || s == 'submited' || s == 'submitted') {
+        final existingFrom = _parseRequestDate(req.fromDate);
+        final existingTo = _parseRequestDate(req.toDate);
+        
+        if (existingFrom != null && existingTo != null) {
           final eFrom = DateTime(existingFrom.year, existingFrom.month, existingFrom.day);
           final eTo = DateTime(existingTo.year, existingTo.month, existingTo.day);
 
           // Overlap check: (StartA <= EndB) and (EndA >= StartB)
           if (!(nTo.isBefore(eFrom) || nFrom.isAfter(eTo))) {
-            return 'Overlap Error: You already have a leave applied from ${req.fromDate} to ${req.toDate}. Please choose different dates.';
+            final fromDisplay = DateFormat('dd MMM yyyy').format(eFrom);
+            final toDisplay = DateFormat('dd MMM yyyy').format(eTo);
+            final typeLabel = req.leaveType.isNotEmpty ? req.leaveType : 'Application';
+            return 'Already Applied on Selected Date:\n\nYou already have an active/pending $typeLabel from $fromDisplay to $toDisplay.\n\nPlease select a different date range.';
           }
-        } catch (_) {}
+        }
       }
     }
     return null;
@@ -1744,7 +1869,12 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     List<String> leaveTypes = globalLeaveProvider.policies.map((p) => p.title).toList();
     if (authUser?.gender != 'Female') leaveTypes.removeWhere((t) => t.contains('Maternity'));
     if (authUser?.gender != 'Male') leaveTypes.removeWhere((t) => t.contains('Paternity'));
-    if (_selectedLeaveType == null && leaveTypes.isNotEmpty) _selectedLeaveType = leaveTypes.first;
+    if (!widget.isTour) {
+      leaveTypes.removeWhere((t) => t.toLowerCase().contains('tour'));
+    }
+    if (_selectedLeaveType == null && leaveTypes.isNotEmpty) {
+      _selectedLeaveType = widget.isTour ? 'Tour' : leaveTypes.first;
+    }
 
     return Container(
       constraints: BoxConstraints(minHeight: MediaQuery.of(context).size.height * 0.75, maxHeight: MediaQuery.of(context).size.height * 0.95),
@@ -1756,26 +1886,31 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
           children: [
             Container(width: 40.w, height: 4.h, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2.r))),
             SizedBox(height: 20.h),
-            Text('Apply for Leave', style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-            SizedBox(height: 20.h),
+            Text(
+              widget.isTour ? 'Apply for Official Tour' : 'Apply for Leave',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+            ),
+            SizedBox(height: 18.h),
             if (provider.isLoading) const Center(child: CircularProgressIndicator())
             else Form(
               key: _formKey,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildLeaveTypeDropdown(leaveTypes, globalLeaveProvider),
-                  _buildRulesBox(),
-                  if (_selectedLeaveType == 'Casual Leave') _buildHalfDayToggle(),
-                  if (_selectedLeaveType == 'Maternity Leave') _buildMiscarriageToggle(),
-                  if (_selectedLeaveType == 'Paternity Leave') _buildDeliveryDatePicker(),
-                  if (_selectedLeaveType == 'Compensatory Leave') _buildLogDutyButton(provider),
+                  if (!widget.isTour)
+                    _buildLeaveTypeDropdown(leaveTypes, globalLeaveProvider),
+                  if (!widget.isTour && _selectedLeaveType == 'Casual Leave') _buildHalfDayToggle(),
+                  if (!widget.isTour && _selectedLeaveType == 'Maternity Leave') _buildMiscarriageToggle(),
+                  if (!widget.isTour && _selectedLeaveType == 'Paternity Leave') _buildDeliveryDatePicker(),
+                  if (!widget.isTour && _selectedLeaveType == 'Compensatory Leave') _buildLogDutyButton(provider),
                   Builder(
                     builder: (context) {
                       final hasPending = provider.compOffCredits.any((c) => c.status == 'pending');
                       final hasApproved = provider.compOffCredits.any((c) => c.status == 'approved');
                       bool isStep2Enabled = true;
                       
-                      if (_selectedLeaveType == 'Compensatory Leave') {
+                      if (!widget.isTour && _selectedLeaveType == 'Compensatory Leave') {
                         isStep2Enabled = hasApproved && !hasPending;
                       }
 
@@ -1784,6 +1919,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
                         child: Opacity(
                           opacity: isStep2Enabled ? 1.0 : 0.5,
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (_selectedLeaveType != 'Paternity Leave') _buildDatePickers(),
                               _buildUploadSection(),
@@ -1832,63 +1968,307 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     ]);
   }
 
-  Widget _buildRulesBox() {
-    String rules = '';
-    Color color = AppColors.primary;
-    if (_selectedLeaveType == 'Casual Leave') {
-      rules = '• FREE DAYS: Sundays and 2nd/4th Saturdays are EXCLUDED (Cannot apply solely for weekend/holiday).\n• DURATION: Minimum 0.5 Day (Half Day), Maximum 5 Days per application.\n• NO SANDWICH: Weekend days falling within leave are not deducted from your balance.\n• RESTRICTION: Cannot be taken immediately before or after regular/medical leaves.';
-    } else if (_selectedLeaveType == 'Earned Leave') {
-      rules = '• SANDWICH RULE: Sundays and official holidays during your leave period ARE counted.\n• LIMIT: Maximum accumulation allowed is 300 days.\n• ADVANCE APPLICATION: Apply at least 15 days in advance.\n• ATTACHMENT: Supporting document/order mandatory as per Govt rule.';
-      color = AppColors.success;
-    } else if (_selectedLeaveType == 'Commuted Leave') {
-      rules = '• NO BACKDATE: Backdated leave applications are not permitted.\n• CONVERSION: Full Salary during medical leave (Deducts 2 HPL days per 1 Commuted day).\n• CERTIFICATE: Medical Certificate is mandatory from Day 1.\n• JOINING: Fitness Certificate must be submitted upon joining.';
-      color = AppColors.error;
-    } else if (_selectedLeaveType == 'Half Pay Leave') {
-      rules = '• NO BACKDATE: Backdated applications are not permitted.\n• SALARY: Half Pay (50% salary) for these days (1 Day leave = 1 HPL deduct).\n• RESTRICTION: Cannot be taken immediately before or after Casual Leave (CL).';
-      color = AppColors.warning;
-    } else if (_selectedLeaveType == 'Compensatory Leave') {
-      rules = '• EARNING: Earned by performing duty on authorized Holidays/Sundays.\n• EXPIRY: Must be utilized within 30 days of duty.\n• LIMIT: Maximum 2 days allowed at a time. Full days only (No half day).';
-      color = AppColors.warning;
-    } else if (_selectedLeaveType == 'Maternity Leave') {
-      rules = '• ELIGIBILITY: Female employees only (< 2 surviving children).\n• DURATION: Exactly 180 continuous calendar days (Sandwich rule applies).\n• MANDATORY: Medical/Birth Certificate required. Backdated entry not permitted.';
-      color = AppColors.secondary;
-    } else if (_selectedLeaveType == 'Paternity Leave') {
-      rules = '• ELIGIBILITY: Male employees with < 2 surviving children.\n• DURATION: 15 continuous calendar days (Full Pay).\n• MANDATORY: Valid Birth Certificate is required.';
-      color = AppColors.accent;
-    }
-    if (rules.isEmpty) return const SizedBox.shrink();
-    return Container(margin: EdgeInsets.only(top: 12.h), padding: EdgeInsets.all(12.r), decoration: BoxDecoration(color: color.withOpacity(0.08), borderRadius: BorderRadius.circular(12.r), border: Border.all(color: color.withOpacity(0.2))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.info_outline_rounded, color: color, size: 16.sp), SizedBox(width: 8.w), Text('$_selectedLeaveType Rules', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w700, color: color))]), SizedBox(height: 4.h), Text(rules, style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textPrimary.withOpacity(0.8), height: 1.5))]));
-  }
-
   Widget _buildHalfDayToggle() => Padding(padding: EdgeInsets.only(top: 12.h), child: Row(children: [SizedBox(height: 24.w, width: 24.w, child: Checkbox(value: _isHalfDay, activeColor: AppColors.primary, onChanged: (v) => setState(() { _isHalfDay = v ?? false; if (_isHalfDay) _toDate = _fromDate; }))), SizedBox(width: 8.w), Text('Half Day', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w500)), if (_isHalfDay) ...[SizedBox(width: 20.w), Expanded(child: Container(padding: EdgeInsets.symmetric(horizontal: 10.w), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(8.r), border: Border.all(color: AppColors.border)), child: DropdownButtonHideUnderline(child: DropdownButton<String>(value: _halfDaySession, isDense: true, items: ['Forenoon', 'Afternoon'].map((s) => DropdownMenuItem(value: s, child: Text(s, style: GoogleFonts.poppins(fontSize: 12.sp)))).toList(), onChanged: (v) => setState(() => _halfDaySession = v!)))))]]));
   Widget _buildMiscarriageToggle() => Padding(padding: EdgeInsets.only(top: 12.h), child: Row(children: [Checkbox(value: _isMiscarriage, activeColor: AppColors.secondary, onChanged: (v) => setState(() { _isMiscarriage = v ?? false; _toDate = _fromDate.add(Duration(days: _isMiscarriage ? 44 : 179)); })), SizedBox(width: 8.w), Text('Case of Miscarriage/Abortion (Max 45 Days)', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w500))]));
 
-  Widget _buildDeliveryDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: 16.h), Text('Date of Delivery', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 6.h), GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _deliveryDate ?? DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 200)), lastDate: DateTime.now().add(const Duration(days: 30))); if (p != null) setState(() { _deliveryDate = p; _fromDate = p; _toDate = p.add(const Duration(days: 14)); _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.event_available_rounded, size: 18.sp, color: AppColors.accent), SizedBox(width: 12.w), Text(_deliveryDate == null ? 'Select Delivery Date' : DateFormat('dd MMM yyyy').format(_deliveryDate!), style: GoogleFonts.poppins(fontSize: 13.sp))])) )]);
+  Widget _buildDeliveryDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: 14.h), Text('Date of Delivery', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 6.h), GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _deliveryDate ?? DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 200)), lastDate: DateTime.now().add(const Duration(days: 30))); if (p != null) setState(() { _deliveryDate = p; _fromDate = p; _toDate = p.add(const Duration(days: 14)); _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.event_available_rounded, size: 18.sp, color: AppColors.accent), SizedBox(width: 12.w), Text(_deliveryDate == null ? 'Select Delivery Date' : DateFormat('dd MMM yyyy').format(_deliveryDate!), style: GoogleFonts.poppins(fontSize: 13.sp))])) )]);
 
-  Widget _buildDatePickers() => Column(children: [
-    SizedBox(height: 16.h),
-    GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _fromDate, firstDate: (_selectedLeaveType == 'Commuted Leave' || _selectedLeaveType == 'Half Pay Leave') ? DateTime.now().subtract(const Duration(days: 90)) : DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365))); if (p != null) setState(() { _fromDate = p; if (_toDate.isBefore(p)) { _toDate = p; _isToDateSelected = false; } }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_today, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text('From: ${DateFormat('dd MMM yyyy').format(_fromDate)}', style: GoogleFonts.poppins(fontSize: 13.sp))]))),
-    if (!_isHalfDay) ...[SizedBox(height: 12.h), GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _toDate, firstDate: _fromDate, lastDate: DateTime.now().add(const Duration(days: 365))); if (p != null) setState(() { _toDate = p; _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_today, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text('To: ${DateFormat('dd MMM yyyy').format(_toDate)}', style: GoogleFonts.poppins(fontSize: 13.sp))])))]
-  ]);
+  bool _canBackdateCurrentLeave() {
+    final globalLeaveProvider = Provider.of<LeaveProvider>(context, listen: false);
+    LeavePolicy? currentPolicy;
+    if (widget.isTour) {
+      try {
+        currentPolicy = globalLeaveProvider.policies.firstWhere(
+          (p) => p.title.toLowerCase().contains('tour') || p.id == '14' || p.id.toLowerCase() == 'tour',
+        );
+      } catch (_) {
+        currentPolicy = null;
+      }
+    } else {
+      try {
+        currentPolicy = globalLeaveProvider.policies.firstWhere(
+          (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
+        );
+      } catch (_) {
+        currentPolicy = null;
+      }
+    }
+    if (currentPolicy != null) {
+      return currentPolicy.allowBackdate;
+    }
+    if (widget.isTour) return true;
+    return false;
+  }
+
+  bool _isDocumentMandatory() {
+    if (widget.isTour) return false;
+    final globalLeaveProvider = Provider.of<LeaveProvider>(context, listen: false);
+    try {
+      final currentPolicy = globalLeaveProvider.policies.firstWhere(
+        (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
+      );
+      if (currentPolicy.documentMandate) return true;
+    } catch (_) {}
+    return (_selectedLeaveType == 'Commuted Leave' ||
+        _selectedLeaveType == 'Maternity Leave' ||
+        _selectedLeaveType == 'Paternity Leave');
+  }
+
+  Widget _buildDatePickers() {
+    final canBackdate = _canBackdateCurrentLeave();
+    final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final earliestDate = canBackdate ? DateTime.now().subtract(const Duration(days: 365)) : today;
+
+    return Column(children: [
+      SizedBox(height: 14.h),
+      GestureDetector(
+        onTap: () async {
+          DateTime initDate = _fromDate;
+          if (!canBackdate && initDate.isBefore(today)) {
+            initDate = today;
+          }
+          final p = await showDatePicker(
+            context: context,
+            initialDate: initDate,
+            firstDate: earliestDate,
+            lastDate: DateTime.now().add(const Duration(days: 365)),
+          );
+          if (p != null) {
+            setState(() {
+              _fromDate = p;
+              if (_toDate.isBefore(p)) {
+                _toDate = p;
+                _isToDateSelected = false;
+              }
+            });
+          }
+        },
+        child: Container(
+          padding: EdgeInsets.all(14.r),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_today, size: 18.sp, color: widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary),
+              SizedBox(width: 12.w),
+              Text('From: ${DateFormat('dd MMM yyyy').format(_fromDate)}', style: GoogleFonts.poppins(fontSize: 13.sp)),
+              if (canBackdate) ...[
+                const Spacer(),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(4.r),
+                  ),
+                  child: Text(
+                    'Backdate Allowed',
+                    style: GoogleFonts.poppins(fontSize: 9.sp, fontWeight: FontWeight.w600, color: Colors.green),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      if (!_isHalfDay) ...[
+        SizedBox(height: 12.h),
+        GestureDetector(
+          onTap: () async {
+            final p = await showDatePicker(
+              context: context,
+              initialDate: _toDate.isBefore(_fromDate) ? _fromDate : _toDate,
+              firstDate: _fromDate,
+              lastDate: DateTime.now().add(const Duration(days: 365)),
+            );
+            if (p != null) {
+              setState(() {
+                _toDate = p;
+                _isToDateSelected = true;
+              });
+            }
+          },
+          child: Container(
+            padding: EdgeInsets.all(14.r),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.calendar_today, size: 18.sp, color: widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary),
+                SizedBox(width: 12.w),
+                Text('To: ${DateFormat('dd MMM yyyy').format(_toDate)}', style: GoogleFonts.poppins(fontSize: 13.sp)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
 
   Widget _buildUploadSection() {
-    bool needed = (_selectedLeaveType == 'Commuted Leave' || _selectedLeaveType == 'Maternity Leave' || _selectedLeaveType == 'Paternity Leave');
-    if (!needed) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(height: 16.h),
-      Text('Attachment (Mandatory)', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-      SizedBox(height: 6.h),
-      GestureDetector(onTap: () async { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']); if (r != null) setState(() => _uploadedFileName = r.files.first.name); }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _uploadedFileName == null ? AppColors.error.withOpacity(0.5) : AppColors.success.withOpacity(0.5))), child: Row(children: [Icon(_uploadedFileName == null ? Icons.picture_as_pdf_outlined : Icons.check_circle_rounded, color: _uploadedFileName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_uploadedFileName ?? 'Upload PDF (Max 5MB)', style: GoogleFonts.poppins(fontSize: 13.sp, color: _uploadedFileName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))]))),
-    ]);
+    final isMandatory = _isDocumentMandatory();
+
+    String label = 'Attachment (Optional)';
+    if (widget.isTour) {
+      label = 'File Upload (Optional)';
+    } else if (isMandatory) {
+      label = 'Attachment (Mandatory)';
+    }
+
+    String hintText = widget.isTour
+        ? 'Upload File (Optional)'
+        : (isMandatory
+            ? 'Upload Medical/Birth Certificate (PDF, JPG, PNG)'
+            : 'Upload Document (Optional)');
+
+    return Padding(
+      padding: EdgeInsets.only(top: 14.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.poppins(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              color: isMandatory ? AppColors.error : AppColors.textSecondary,
+            ),
+          ),
+          SizedBox(height: 6.h),
+          GestureDetector(
+            onTap: () async {
+              final r = await FilePicker.platform.pickFiles(
+                type: FileType.custom,
+                allowedExtensions: ['pdf', 'jpg', 'png', 'jpeg'],
+              );
+              if (r != null) {
+                setState(() {
+                  _uploadedFileName = r.files.first.name;
+                  _uploadedFilePath = r.files.first.path;
+                });
+              }
+            },
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(14.r),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(
+                  color: _uploadedFileName == null
+                      ? (isMandatory ? AppColors.error.withValues(alpha: 0.5) : AppColors.border)
+                      : AppColors.success.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _uploadedFileName == null ? Icons.attach_file_rounded : Icons.check_circle_rounded,
+                    color: _uploadedFileName == null
+                        ? (isMandatory ? AppColors.error : AppColors.textTertiary)
+                        : AppColors.success,
+                    size: 20.sp,
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Text(
+                      _uploadedFileName ?? hintText,
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.sp,
+                        color: _uploadedFileName == null ? AppColors.textTertiary : AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_uploadedFileName != null)
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _uploadedFileName = null;
+                          _uploadedFilePath = null;
+                        });
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 8.w),
+                        child: Icon(Icons.close_rounded, size: 18.sp, color: AppColors.textSecondary),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildDurationDisplay(EmployeeLeaveProvider provider) {
     if (!_isHalfDay && !_isToDateSelected) return const SizedBox.shrink();
     final days = _calculateCurrentDays(provider);
-    return Padding(padding: EdgeInsets.symmetric(vertical: 16.h), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Text('Total Duration: ', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600)), Text('$days day${days != 1 ? 's' : ''}', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w700, color: AppColors.primary)), Text(' (Approx. ${(days * 8).toInt()} Hours)', style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.secondary))]), if (_selectedLeaveType == 'Casual Leave' && !_isHalfDay) Text('* Sundays & 2nd/4th Saturdays excluded.', style: GoogleFonts.poppins(fontSize: 10.sp, color: AppColors.success, fontStyle: FontStyle.italic))]));
+    return Padding(
+      padding: EdgeInsets.only(top: 14.h),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(12.r),
+        decoration: BoxDecoration(
+          color: (widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary).withOpacity(0.06),
+          borderRadius: BorderRadius.circular(10.r),
+          border: Border.all(color: (widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary).withOpacity(0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('Total Duration: ', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+                Text('$days day${days != 1 ? 's' : ''}', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w700, color: widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary)),
+                Text(' (Approx. ${(days * 8).toInt()} Hours)', style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.secondary)),
+              ],
+            ),
+            if (_selectedLeaveType == 'Casual Leave' && !_isHalfDay)
+              Padding(
+                padding: EdgeInsets.only(top: 2.h),
+                child: Text('* Sundays & 2nd/4th Saturdays excluded.', style: GoogleFonts.poppins(fontSize: 10.sp, color: AppColors.success, fontStyle: FontStyle.italic)),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
-  Widget _buildReasonField() => TextFormField(controller: _reasonController, maxLines: 2, decoration: InputDecoration(hintText: 'Reason for leave', filled: true, fillColor: AppColors.surfaceVariant, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: const BorderSide(color: AppColors.border)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.primary))), validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter a valid reason' : null);
+  Widget _buildReasonField() => Padding(
+    padding: EdgeInsets.only(top: 14.h),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.isTour ? 'Remark' : 'Reason for Leave',
+          style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+        ),
+        SizedBox(height: 6.h),
+        TextFormField(
+          controller: _reasonController,
+          minLines: widget.isTour ? 4 : 2,
+          maxLines: widget.isTour ? 6 : 4,
+          decoration: InputDecoration(
+            hintText: widget.isTour ? 'Enter remark' : 'Enter reason for leave',
+            filled: true,
+            fillColor: AppColors.surfaceVariant,
+            contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 14.h),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: const BorderSide(color: AppColors.border)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary)),
+          ),
+          validator: (v) => (v == null || v.trim().isEmpty) ? (widget.isTour ? 'Please enter remark' : 'Please enter a valid reason') : null,
+        ),
+      ],
+    ),
+  );
 
   Widget _buildLogDutyButton(EmployeeLeaveProvider provider) {
     final approvedCredits = provider.compOffCredits.where((c) => c.status == 'approved').toList();
@@ -2077,131 +2457,158 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     );
   }
 
-  Widget _buildSubmitButton(EmployeeLeaveProvider provider, LeaveProvider globalLeaveProvider, {bool isEnabled = true}) => SizedBox(
-    width: double.infinity, 
-    child: ElevatedButton(
-      onPressed: (provider.isSubmitting || !isEnabled) ? null : () async {
-        if (_formKey.currentState!.validate()) { 
-          final days = _calculateCurrentDays(provider);
-          final effectiveToDate = _isHalfDay ? _fromDate : _toDate;
+  Widget _buildSubmitButton(EmployeeLeaveProvider provider, LeaveProvider globalLeaveProvider, {bool isEnabled = true}) {
+    final submitColor = widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary;
+    return SizedBox(
+      width: double.infinity, 
+      child: ElevatedButton(
+        onPressed: (provider.isSubmitting || !isEnabled) ? null : () async {
+          if (_formKey.currentState!.validate()) { 
+            final days = _calculateCurrentDays(provider);
+            final effectiveToDate = _isHalfDay ? _fromDate : _toDate;
 
-          // 0. Zero Working Days / Holiday Check
-          if (days <= 0) {
-            _showPolicyAlert(
-              context,
-              _selectedLeaveType == 'Casual Leave'
-                  ? 'The selected date falls on an official holiday or weekend (e.g., Sunday / 2nd or 4th Saturday).\n\nCasual Leave cannot be applied for 0 working days. Please select working days.'
-                  : 'Selected date range results in 0 working days ($days days). Please choose valid dates.',
-            );
-            return;
-          }
-
-          // 1. Prohibit Backdating for strictly forward leaves
-          final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-          final fromClean = DateTime(_fromDate.year, _fromDate.month, _fromDate.day);
-          if ((_selectedLeaveType == 'Half Pay Leave' ||
-                  _selectedLeaveType == 'Commuted Leave' ||
-                  _selectedLeaveType == 'Maternity Leave') &&
-              fromClean.isBefore(today)) {
-            _showPolicyAlert(
-              context,
-              'Backdated leave applications are strictly not allowed for $_selectedLeaveType as per government rules.',
-            );
-            return;
-          }
-
-          // 2. Overlap Check
-          final activeError = _validateActiveLeave(_fromDate, effectiveToDate, provider.requests);
-          if (activeError != null) { _showPolicyAlert(context, activeError); return; }
-
-          // 3. Casual Leave
-          final clError = _validateCasualLeaveRules(_fromDate, effectiveToDate, provider.requests, provider);
-          if (clError != null) { _showPolicyAlert(context, clError); return; }
-
-          // 4. Commuted Leave
-          final commError = _validateCommutedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
-          if (commError != null) { _showPolicyAlert(context, commError); return; }
-
-          // 5. Half Pay Leave
-          final hplError = _validateHalfPayLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
-          if (hplError != null) { _showPolicyAlert(context, hplError); return; }
-
-          // 6. Earned Leave
-          final elError = _validateEarnedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.requests);
-          if (elError != null) { _showPolicyAlert(context, elError); return; }
-
-          // 7. Maternity Leave
-          final mlError = _validateMaternityLeaveRules(provider.user);
-          if (mlError != null) { _showPolicyAlert(context, mlError); return; }
-
-          // 8. Paternity Leave
-          final plError = _validatePaternityLeaveRules(_fromDate, provider.user);
-          if (plError != null) { _showPolicyAlert(context, plError); return; }
-
-          // 9. Compensatory Leave
-          final compError = _validateCompensatoryLeaveRules(_fromDate, effectiveToDate, provider.compOffCredits);
-          if (compError != null) { _showPolicyAlert(context, compError); return; }
-
-          // Attachment Check
-          if ((_selectedLeaveType == 'Commuted Leave' || _selectedLeaveType == 'Maternity Leave' || _selectedLeaveType == 'Paternity Leave') && _uploadedFileName == null) { 
-            _showPolicyAlert(context, 'Attachment is mandatory.'); 
-            return; 
-          } 
-
-          final selectedPolicyId = globalLeaveProvider.policies.firstWhere(
-            (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
-            orElse: () => const LeavePolicy(id: 'CL', title: '', description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
-          ).id;
-
-          final success = await provider.applyLeave(
-            leaveType: selectedPolicyId, 
-            fromDate: _fromDate, 
-            toDate: effectiveToDate, 
-            reason: _reasonController.text.trim() +
-                    (_isHalfDay ? ' (Half Day - $_halfDaySession)' : ''), 
-            customDays: days,
-            globalProvider: globalLeaveProvider,
-          );
-
-          if (success) { 
-            if (mounted) {
-              Navigator.pop(context); 
-              AppHelpers.showSuccess(context, 'Leave application submitted successfully!');
+            // 0. Zero Working Days / Holiday Check (for regular leaves)
+            if (!widget.isTour && days <= 0) {
+              _showPolicyAlert(
+                context,
+                _selectedLeaveType == 'Casual Leave'
+                    ? 'The selected date falls on an official holiday or weekend (e.g., Sunday / 2nd or 4th Saturday).\n\nCasual Leave cannot be applied for 0 working days. Please select working days.'
+                    : 'Selected date range results in 0 working days ($days days). Please choose valid dates.',
+              );
+              return;
             }
-          } else {
-            if (mounted) {
-              String? rawError = provider.lastErrorMessage ?? globalLeaveProvider.lastErrorMessage;
-              if (rawError != null) {
-                if (rawError.contains('<html') ||
-                    rawError.contains('<!DOCTYPE') ||
-                    rawError.contains('<head') ||
-                    rawError.contains('<body') ||
-                    rawError.contains('redirecting')) {
-                  rawError = 'A server or database issue occurred while submitting your leave application.';
-                } else if (rawError.contains('<') && rawError.contains('>')) {
-                  rawError = rawError.replaceAll(RegExp(r'<[^>]*>'), ' ').trim();
-                }
+
+            // 1. Dynamic Backdating Check (matches Laravel leaveController.php line 311)
+            final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+            final fromClean = DateTime(_fromDate.year, _fromDate.month, _fromDate.day);
+            final canBackdate = _canBackdateCurrentLeave();
+            if (!canBackdate && fromClean.isBefore(today)) {
+              _showPolicyAlert(
+                context,
+                'Backdated applications are not allowed for ${widget.isTour ? 'Tour' : _selectedLeaveType} as per admin settings.',
+              );
+              return;
+            }
+
+            // 2. Overlap Check
+            final activeError = _validateActiveLeave(_fromDate, effectiveToDate, provider.requests);
+            if (activeError != null) { _showPolicyAlert(context, activeError); return; }
+
+            if (!widget.isTour) {
+              // 3. Casual Leave
+              final clError = _validateCasualLeaveRules(_fromDate, effectiveToDate, provider.requests, provider);
+              if (clError != null) { _showPolicyAlert(context, clError); return; }
+
+              // 4. Commuted Leave
+              final commError = _validateCommutedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
+              if (commError != null) { _showPolicyAlert(context, commError); return; }
+
+              // 5. Half Pay Leave
+              final hplError = _validateHalfPayLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
+              if (hplError != null) { _showPolicyAlert(context, hplError); return; }
+
+              // 6. Earned Leave
+              final elError = _validateEarnedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.requests);
+              if (elError != null) { _showPolicyAlert(context, elError); return; }
+
+              // 7. Maternity Leave
+              final mlError = _validateMaternityLeaveRules(provider.user);
+              if (mlError != null) { _showPolicyAlert(context, mlError); return; }
+
+              // 8. Paternity Leave
+              final plError = _validatePaternityLeaveRules(_fromDate, provider.user);
+              if (plError != null) { _showPolicyAlert(context, plError); return; }
+
+              // 9. Compensatory Leave
+              final compError = _validateCompensatoryLeaveRules(_fromDate, effectiveToDate, provider.compOffCredits);
+              if (compError != null) { _showPolicyAlert(context, compError); return; }
+
+              // Attachment Check
+              if (_isDocumentMandatory() && _uploadedFileName == null) { 
+                _showPolicyAlert(context, 'Attachment is mandatory.'); 
+                return; 
+              } 
+            }
+
+            String selectedPolicyId = '14';
+            if (widget.isTour) {
+              final tourPolicy = globalLeaveProvider.policies.firstWhere(
+                (p) => p.title.toLowerCase().contains('tour') || p.id == '14' || p.id == 'Tour',
+                orElse: () => const LeavePolicy(id: '14', title: 'Tour', description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
+              );
+              selectedPolicyId = tourPolicy.id;
+            } else {
+              selectedPolicyId = globalLeaveProvider.policies.firstWhere(
+                (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
+                orElse: () => const LeavePolicy(id: 'CL', title: '', description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
+              ).id;
+            }
+
+            final success = await provider.applyLeave(
+              leaveType: selectedPolicyId, 
+              fromDate: _fromDate, 
+              toDate: effectiveToDate, 
+              reason: _reasonController.text.trim() +
+                      (_isHalfDay ? ' (Half Day - $_halfDaySession)' : ''), 
+              customDays: days,
+              filePath: _uploadedFilePath,
+              fileName: _uploadedFileName,
+              globalProvider: globalLeaveProvider,
+            );
+
+            if (success) { 
+              if (mounted) {
+                Navigator.pop(context); 
+                AppHelpers.showSuccess(
+                  context, 
+                  widget.isTour 
+                    ? 'Tour application submitted successfully!' 
+                    : 'Leave application submitted successfully!',
+                );
               }
-
-              final displayError = (rawError != null && rawError.trim().isNotEmpty)
-                  ? (rawError.toLowerCase().contains('administrator')
-                      ? rawError
-                      : '$rawError\n\nPlease contact the Administrator if this issue persists.')
-                  : 'Unable to submit leave application. Please check your leave balance or contact the Administrator.';
-
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) {
-                  _showPolicyAlert(context, displayError);
+            } else {
+              if (mounted) {
+                String? rawError = provider.lastErrorMessage ?? globalLeaveProvider.lastErrorMessage;
+                if (rawError != null) {
+                  final lower = rawError.toLowerCase();
+                  if (lower.contains('already applied')) {
+                    rawError = 'Leave or Tour is already applied for these selected dates.\n\nPlease select different dates.';
+                  } else if (lower.contains('not available') || lower.contains('balance')) {
+                    rawError = 'Insufficient leave balance. You do not have enough days available for this leave type.';
+                  } else if (lower.contains('past dates') || lower.contains('back_date') || lower.contains('backdated')) {
+                    rawError = 'Backdated applications are not permitted for this leave type.';
+                  } else if (rawError.contains('302') ||
+                      rawError.contains('<html') ||
+                      rawError.contains('<!DOCTYPE') ||
+                      rawError.contains('<head') ||
+                      rawError.contains('<body') ||
+                      rawError.contains('redirecting')) {
+                    rawError = 'Application could not be submitted.\n\nThis usually occurs if an application already exists for the selected dates or leave balance is insufficient. Please check your Leave History.';
+                  } else if (rawError.contains('<') && rawError.contains('>')) {
+                    rawError = rawError.replaceAll(RegExp(r'<[^>]*>'), ' ').trim();
+                  }
                 }
-              });
-            }
+
+                final displayError = (rawError != null && rawError.trim().isNotEmpty)
+                    ? (rawError.toLowerCase().contains('administrator')
+                        ? rawError
+                        : '$rawError\n\nPlease contact the Administrator if this issue persists.')
+                    : 'Unable to submit application. Please check details or contact the Administrator.';
+
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) {
+                    _showPolicyAlert(context, displayError);
+                  }
+                });
+              }
+            } 
           } 
-        } 
-      }, 
-      style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), 
-      child: provider.isSubmitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Details', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))
-    )
-  );
+        }, 
+        style: ElevatedButton.styleFrom(backgroundColor: submitColor, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), 
+        child: provider.isSubmitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text(widget.isTour ? 'Submit Tour Application' : 'Submit Details', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)),
+      ),
+    );
+  }
 }
 
 class JoiningReportSheet extends StatefulWidget {
@@ -2434,6 +2841,90 @@ class _EmployeeLeaveDetailsSheet extends StatelessWidget {
               ),
             ),
           ),
+          if (request.attachment != null && request.attachment!.isNotEmpty) ...[
+            SizedBox(height: 16.h),
+            Text(
+              request.leaveType.toLowerCase().contains('tour') ? 'Uploaded File' : 'Attached Document',
+              style: GoogleFonts.poppins(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            SizedBox(height: 8.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(12.r),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(8.r),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child: Icon(
+                      request.attachment!.toLowerCase().endsWith('.pdf')
+                          ? Icons.picture_as_pdf_rounded
+                          : Icons.attach_file_rounded,
+                      color: AppColors.primary,
+                      size: 20.sp,
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          request.attachment!.split(RegExp(r"[\\/]")).last,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.sp,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        SizedBox(height: 2.h),
+                        Text(
+                          'Tap to view / download document',
+                          style: GoogleFonts.poppins(
+                            fontSize: 10.sp,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  TextButton.icon(
+                    onPressed: () => _openLeaveAttachment(context, request.attachment!),
+                    icon: Icon(Icons.open_in_new_rounded, size: 13.sp, color: Colors.white),
+                    label: Text(
+                      'View',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                      minimumSize: Size(0, 32.h),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           SizedBox(height: 20.h),
           Text(
             'Timeline',

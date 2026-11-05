@@ -117,6 +117,7 @@ class LeaveProvider extends ChangeNotifier {
           appliedOn: item['appliedOn'],
           approvedBy: item['approvedBy'],
           remarks: item['remarks'],
+          attachment: item['attachment'],
         )).toList();
       }
 
@@ -179,6 +180,7 @@ class LeaveProvider extends ChangeNotifier {
         'appliedOn': r.appliedOn,
         'approvedBy': r.approvedBy,
         'remarks': r.remarks,
+        'attachment': r.attachment,
       }).toList());
       await prefs.setString('leave_requests', encoded);
     } catch (e) {
@@ -250,6 +252,11 @@ class LeaveProvider extends ChangeNotifier {
             else if (id == 'ML') { iconName = 'pregnant_woman_rounded'; colorValue = 0xFF7C3AED; }
             else if (id == 'PL') { iconName = 'child_care_rounded'; colorValue = 0xFF0EA5E9; }
 
+            final allowBackdate = (leaveType?['back_date_entry']?.toString().toLowerCase() == 'yes') ||
+                                  (item['back_date_entry']?.toString().toLowerCase() == 'yes');
+            final documentMandate = (leaveType?['document_mandate']?.toString().toLowerCase() == 'yes') ||
+                                    (item['document_mandate']?.toString().toLowerCase() == 'yes');
+
             return LeavePolicy(
               id: id,
               title: title,
@@ -258,12 +265,52 @@ class LeaveProvider extends ChangeNotifier {
               usedDays: used,
               iconName: iconName,
               colorValue: colorValue,
+              allowBackdate: allowBackdate,
+              documentMandate: documentMandate,
             );
           }).toList();
 
           if (parsedPolicies.isNotEmpty) {
             _policies = parsedPolicies;
           }
+        }
+
+        // Also merge or add leave types from response['leave_type'] (such as Tour)
+        if (response['leave_type'] is List) {
+          final List<LeavePolicy> updatedPolicies = List<LeavePolicy>.from(_policies);
+          for (var lt in response['leave_type']) {
+            if (lt is Map && lt['id'] != null) {
+              final ltId = lt['id'].toString();
+              final isTour = (lt['is_tour']?.toString().toLowerCase() == 'yes');
+              final ltName = lt['name']?.toString() ?? (isTour ? 'Tour' : ltId);
+              final allowBackdate = (lt['back_date_entry']?.toString().toLowerCase() == 'yes');
+              final docMandate = (lt['document_mandate']?.toString().toLowerCase() == 'yes');
+
+              final existingIndex = updatedPolicies.indexWhere((p) =>
+                  p.id == ltId || p.title.toLowerCase() == ltName.toLowerCase());
+              if (existingIndex != -1) {
+                updatedPolicies[existingIndex] = updatedPolicies[existingIndex].copyWith(
+                  allowBackdate: allowBackdate,
+                  documentMandate: docMandate,
+                );
+              } else {
+                updatedPolicies.add(
+                  LeavePolicy(
+                    id: ltId,
+                    title: ltName,
+                    description: isTour ? 'Official Tour Duty.' : 'Policy: $ltName',
+                    totalDays: 0,
+                    usedDays: 0,
+                    iconName: isTour ? 'flight_takeoff_rounded' : 'event_note_rounded',
+                    colorValue: isTour ? 0xFF7C3AED : 0xFF1E40AF,
+                    allowBackdate: allowBackdate,
+                    documentMandate: docMandate,
+                  ),
+                );
+              }
+            }
+          }
+          _policies = updatedPolicies;
         }
 
         if (_policies.isEmpty) {
@@ -394,6 +441,8 @@ class LeaveProvider extends ChangeNotifier {
     required String toDate,
     required String reason,
     double? days,
+    String? filePath,
+    String? fileName,
   }) async {
     _isLoading = true;
     _lastErrorMessage = null;
@@ -414,6 +463,8 @@ class LeaveProvider extends ChangeNotifier {
         toDate: toDate,
         reason: reason,
         days: days,
+        filePath: filePath,
+        fileName: fileName,
       );
 
       final rawMsg = response['message']?.toString() ?? response['error']?.toString() ?? '';

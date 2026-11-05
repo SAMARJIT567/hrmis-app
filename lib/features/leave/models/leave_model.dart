@@ -18,6 +18,7 @@ class LeaveRequest {
   final String appliedOn;
   final String? approvedBy;
   final String? remarks;
+  final String? attachment;
 
   const LeaveRequest({
     required this.id,
@@ -33,6 +34,7 @@ class LeaveRequest {
     required this.appliedOn,
     this.approvedBy,
     this.remarks,
+    this.attachment,
   });
 
   factory LeaveRequest.fromJson(
@@ -119,6 +121,11 @@ class LeaveRequest {
       }
     }
 
+    final rawAttachment = json['attachments']?.toString() ?? json['attachment']?.toString();
+    final attachment = (rawAttachment != null && rawAttachment.isNotEmpty && rawAttachment != 'null')
+        ? rawAttachment
+        : null;
+
     return LeaveRequest(
       id: json['id']?.toString() ?? '',
       employeeId: json['emp_id']?.toString() ?? json['emp_code']?.toString() ?? '',
@@ -133,6 +140,7 @@ class LeaveRequest {
       appliedOn: appliedOnStr,
       approvedBy: json['approved_by']?.toString(),
       remarks: json['remarks']?.toString(),
+      attachment: attachment,
     );
   }
 }
@@ -145,6 +153,8 @@ class LeavePolicy {
   final int usedDays;
   final String iconName;
   final int colorValue;
+  final bool allowBackdate;
+  final bool documentMandate;
 
   const LeavePolicy({
     required this.id,
@@ -154,9 +164,16 @@ class LeavePolicy {
     this.usedDays = 0,
     required this.iconName,
     required this.colorValue,
+    this.allowBackdate = false,
+    this.documentMandate = false,
   });
 
-  LeavePolicy copyWith({int? totalDays, int? usedDays}) {
+  LeavePolicy copyWith({
+    int? totalDays,
+    int? usedDays,
+    bool? allowBackdate,
+    bool? documentMandate,
+  }) {
     return LeavePolicy(
       id: id,
       title: title,
@@ -165,6 +182,8 @@ class LeavePolicy {
       usedDays: usedDays ?? this.usedDays,
       iconName: iconName,
       colorValue: colorValue,
+      allowBackdate: allowBackdate ?? this.allowBackdate,
+      documentMandate: documentMandate ?? this.documentMandate,
     );
   }
 }

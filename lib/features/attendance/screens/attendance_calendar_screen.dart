@@ -130,13 +130,13 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
   Color getStatusColor(String? status) {
     if (status == null) return AppColors.border;
     switch (status) {
-      case 'Present': return const Color(0xFF059905); // backend .present: rgba(5, 153, 5, 0.6)
+      case 'Present':
+      case 'Late':
+      case 'Late In': return const Color(0xFF059905); // backend .present: rgba(5, 153, 5, 0.6)
       case 'Absent': return const Color(0xFFFC0000);  // backend .absent: rgba(252, 0, 0, 0.6)
       case 'Leave': return const Color(0xFFAA7FE4);   // backend .on_leave: rgba(170, 127, 228, 0.4)
       case 'Tour': return const Color(0xFFAA7FE4);    // backend .on_tour: rgba(170, 127, 228, 0.4)
       case 'Half Day': return const Color(0xFFAA7FE4);// backend .half_day: rgba(170, 127, 228, 0.4)
-      case 'Late':
-      case 'Late In': return const Color(0xFFAD4E4E); // backend .not_in_time: rgba(173, 78, 78, 0.4)
       case 'Early Out': return const Color(0xFF032EEC);// backend .early_out: rgba(3, 46, 236, 0.6)
       case 'Holiday': return const Color(0xFF7E7B7B); // backend .holiday: rgba(126, 123, 123, 0.1)
       case 'Weekend': return const Color(0xFF9E9E9E); // backend weekend/off
@@ -147,12 +147,12 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
   String getStatusIcon(String? status) {
     if (status == null) return '-';
     switch (status) {
-      case 'Present': return '✓';
+      case 'Present':
+      case 'Late':
+      case 'Late In': return '✓';
       case 'Absent': return '✗';
       case 'Leave': return '🌴';
       case 'Holiday': return '🎉';
-      case 'Late':
-      case 'Late In': return '⏰';
       case 'Weekend': return 'WE';
       case 'Tour': return 'T';
       case 'Half Day': return 'hd';
@@ -162,6 +162,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
 
   String getStatusDisplay(String? status) {
     if (status == null) return 'No Record';
+    if (status == 'Late' || status == 'Late In') return 'Present';
     return status;
   }
 
@@ -240,7 +241,6 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       {'status': 'Present', 'color': getStatusColor('Present')},
       {'status': 'Absent', 'color': getStatusColor('Absent')},
       {'status': 'Leave', 'color': getStatusColor('Leave')},
-      {'status': 'Late In', 'color': getStatusColor('Late In')},
       {'status': 'Half Day', 'color': getStatusColor('Half Day')},
       {'status': 'Tour', 'color': getStatusColor('Tour')},
       {'status': 'Holiday', 'color': getStatusColor('Holiday')},
@@ -469,13 +469,13 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       }
 
       switch (displayStatus) {
-        case 'Present': present++; break;
+        case 'Present':
+        case 'Late':
+        case 'Late In': present++; break;
         case 'Absent': absent++; break;
         case 'Leave': leave++; break;
         case 'Holiday': holiday++; break;
         case 'Weekend': weekend++; break;
-        case 'Late':
-        case 'Late In': lateIn++; break;
         case 'Tour': tour++; break;
         case 'Half Day': halfDay++; break;
       }
@@ -487,7 +487,6 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       {'label': 'On Leave', 'count': leave, 'code': 'L', 'color': getStatusColor('Leave')},
       {'label': 'Weekend', 'count': weekend, 'code': 'WE', 'color': getStatusColor('Weekend')},
       {'label': 'Holiday', 'count': holiday, 'code': 'H', 'color': getStatusColor('Holiday')},
-      {'label': 'Late In', 'count': lateIn, 'code': 'Late', 'color': getStatusColor('Late In')},
       {'label': 'Half Day', 'count': halfDay, 'code': 'HD', 'color': getStatusColor('Half Day')},
       {'label': 'Tour', 'count': tour, 'code': 'T', 'color': getStatusColor('Tour')},
     ];
