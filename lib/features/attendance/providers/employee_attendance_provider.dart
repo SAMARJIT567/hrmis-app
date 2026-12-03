@@ -409,7 +409,12 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> checkOut({required double latitude, required double longitude}) async {
+  Future<bool> checkOut({
+    required double latitude,
+    required double longitude,
+    String? imagePath,
+    String? zoneId,
+  }) async {
     if (!hasCheckedIn) return false;
     _isLoading = true;
     notifyListeners();
@@ -419,6 +424,8 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
         type: 'out',
         latitude: latitude,
         longitude: longitude,
+        imagePath: imagePath,
+        zoneId: zoneId,
       );
 
       final now = DateTime.now();

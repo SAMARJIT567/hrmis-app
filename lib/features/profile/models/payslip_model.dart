@@ -80,7 +80,10 @@ class NativePayslipData {
   }
 
   /// Factory to parse from GMDA Finance HTML response
-  factory NativePayslipData.fromHtml(String html, {required int month, required int year}) {
+  factory NativePayslipData.fromHtml(String rawHtml, {required int month, required int year}) {
+    // Strip HTML comments first so that commented-out template blocks are ignored
+    final html = rawHtml.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+
     String clean(String? val) {
       if (val == null) return '';
       return val
@@ -89,24 +92,74 @@ class NativePayslipData {
           .trim();
     }
 
-    String extract(String pattern) {
-      final reg = RegExp(pattern, caseSensitive: false);
-      final match = reg.firstMatch(html);
-      return clean(match?.group(1));
+    String extract(dynamic patterns) {
+      final List<String> list = patterns is List<String> ? patterns : [patterns.toString()];
+      for (final pattern in list) {
+        final reg = RegExp(pattern, caseSensitive: false, dotAll: true);
+        final match = reg.firstMatch(html);
+        if (match != null && match.groupCount >= 1) {
+          final res = clean(match.group(1));
+          final upper = res.toUpperCase();
+          if (res.isNotEmpty &&
+              upper != 'NA' &&
+              upper != 'N/A' &&
+              upper != '-' &&
+              upper != 'NULL' &&
+              upper != 'NOT FOUND' &&
+              upper != 'UNDEFINED') {
+            return res;
+          }
+        }
+      }
+      return '';
     }
 
-    final empCode = extract(r'Emp Code:</span>\s*<span class="info-value">([^<]+)<');
-    final empName = extract(r'Name:</span>\s*<span class="info-value">([^<]+)<');
-    final designation = extract(r'Designation:</span>\s*<span class="info-value">([^<]+)<');
-    final department = extract(r'Department:</span>\s*<span class="info-value">([^<]+)<');
-    final bankAcNo = extract(r'Bank A/C No\.:</span>\s*<span class="info-value">([^<]+)<');
-    final ifscCode = extract(r'IFSC Code:</span>\s*<span class="info-value">([^<]+)<');
-    final pan = extract(r'PAN:</span>\s*<span class="info-value">([^<]+)<');
+    final empCode = extract([
+      r'Emp\s*Code\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Emp\s*Code\.?:?\s*<[^>]+>\s*([A-Za-z0-9_-]+)',
+    ]);
+    final empName = extract([
+      r'Name\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Name\.?:?\s*<[^>]+>\s*([^<\n\r]+)',
+    ]);
+    final designation = extract([
+      r'Designation\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Designation\.?:?\s*<[^>]+>\s*([^<\n\r]+)',
+    ]);
+    final department = extract([
+      r'Department\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Department\.?:?\s*<[^>]+>\s*([^<\n\r]+)',
+    ]);
+    final bankAcNo = extract([
+      r'Bank\s*A\/?C\s*No\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Account\s*No\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'Bank\s*A\/?C\s*No\.?:?\s*([0-9A-Za-z]+)',
+    ]);
+    final ifscCode = extract([
+      r'IFSC(?:\s*Code)?\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'IFSC(?:\s*Code)?\.?:?\s*([0-9A-Za-z]+)',
+    ]);
+    final pan = extract([
+      r'PAN(?:\s*No)?\.?:?\s*</span>\s*<span[^>]*class="[^"]*info-value[^"]*"[^>]*>([^<]+)<',
+      r'PAN(?:\s*No)?\.?:?\s*([0-9A-Za-z]+)',
+    ]);
 
-    String netSalary = extract(r'class="netpay-value">\s*([^<]+)<');
-    String grossSalary = extract(r'Total Earnings:</span>\s*<span class="total-value">\s*([^<]+)<');
-    String totalDeductions = extract(r'Total Deductions:</span>\s*<span class="total-value">\s*([^<]+)<');
-    String amountInWords = extract(r'class="words-value">\s*([^<]+)<');
+    String netSalary = extract([
+      r'class="[^"]*netpay-value[^"]*">\s*([^<]+)<',
+      r'NET\s*PAY[\s\S]*?class="[^"]*netpay-value[^"]*">\s*([^<]+)<',
+    ]);
+    String grossSalary = extract([
+      r'Total\s*Earnings\.?:?\s*</span>\s*<span[^>]*class="[^"]*total-value[^"]*">\s*([^<]+)<',
+      r'Total\s*Earnings\.?:?\s*<[^>]+>\s*([^<]+)<',
+    ]);
+    String totalDeductions = extract([
+      r'Total\s*Deductions\.?:?\s*</span>\s*<span[^>]*class="[^"]*total-value[^"]*">\s*([^<]+)<',
+      r'Total\s*Deductions\.?:?\s*<[^>]+>\s*([^<]+)<',
+    ]);
+    String amountInWords = extract([
+      r'class="[^"]*words-value[^"]*">\s*([^<]+)<',
+      r'Amount\s*in\s*words\.?:?\s*<[^>]+>\s*([^<]+)<',
+    ]);
 
     // Clean up currency signs (ensure clean ₹ symbol)
     String formatCurrency(String val) {
@@ -127,11 +180,11 @@ class NativePayslipData {
     final List<PayslipItem> deductions = [];
 
     final itemRegex = RegExp(
-      r'<div class="salary-item">\s*<span class="item-name">([^<]+)</span>\s*<span class="item-amount">([^<]+)</span>',
+      r'<div[^>]*class="[^"]*salary-item[^"]*"[^>]*>\s*<span[^>]*class="[^"]*item-name[^"]*"[^>]*>([^<]+)</span>\s*<span[^>]*class="[^"]*item-amount[^"]*"[^>]*>([^<]+)</span>',
       caseSensitive: false,
     );
 
-    final claimsMatch = RegExp(r'<div class="claims-column">(.*?)(?:<div class="deductions-column">|$)', dotAll: true).firstMatch(html);
+    final claimsMatch = RegExp(r'<div[^>]*class="[^"]*claims-column[^"]*"[^>]*>([\s\S]*?)(?:<div[^>]*class="[^"]*deductions-column|$)', caseSensitive: false).firstMatch(html);
     if (claimsMatch != null) {
       final claimsHtml = claimsMatch.group(1) ?? '';
       for (final m in itemRegex.allMatches(claimsHtml)) {
@@ -143,7 +196,7 @@ class NativePayslipData {
       }
     }
 
-    final deductionsMatch = RegExp(r'<div class="deductions-column">(.*?)(?:<!-- Totals Section -->|<div class="totals-section">|$)', dotAll: true).firstMatch(html);
+    final deductionsMatch = RegExp(r'<div[^>]*class="[^"]*deductions-column[^"]*"[^>]*>([\s\S]*?)(?:<div[^>]*class="[^"]*totals-section|$)', caseSensitive: false).firstMatch(html);
     if (deductionsMatch != null) {
       final deductionsHtml = deductionsMatch.group(1) ?? '';
       for (final m in itemRegex.allMatches(deductionsHtml)) {
@@ -166,19 +219,37 @@ class NativePayslipData {
       }
     }
 
-    String financialYear = extract(r'Financial Year:\s*([^<\n\r]+)');
+    int parsedMonth = month;
+    int parsedYear = year;
+    final titleMatch = RegExp(r'Pay\s*Slip\s*for\s*([A-Za-z]+),?\s*(\d{4})', caseSensitive: false).firstMatch(html);
+    if (titleMatch != null) {
+      final monthName = titleMatch.group(1)?.toLowerCase();
+      final yearStr = titleMatch.group(2);
+      const mNames = [
+        'january', 'february', 'march', 'april', 'may', 'june',
+        'july', 'august', 'september', 'october', 'november', 'december'
+      ];
+      final idx = mNames.indexOf(monthName ?? '');
+      if (idx != -1) parsedMonth = idx + 1;
+      if (yearStr != null) parsedYear = int.tryParse(yearStr) ?? year;
+    }
+
+    String financialYear = extract([
+      r'Financial\s*Year:\s*([^<\n\r]+)',
+      r'FY:\s*([^<\n\r]+)',
+    ]);
     if (financialYear.isEmpty) {
-      financialYear = month >= 4 ? '$year-${year + 1}' : '${year - 1}-$year';
+      financialYear = parsedMonth >= 4 ? '$parsedYear-${parsedYear + 1}' : '${parsedYear - 1}-$parsedYear';
     }
 
     return NativePayslipData(
-      empCode: empCode.isNotEmpty ? empCode : 'N/A',
-      empName: empName.isNotEmpty ? empName : 'N/A',
-      designation: designation.isNotEmpty ? designation : 'N/A',
-      department: department.isNotEmpty ? department : 'N/A',
-      bankAcNo: bankAcNo.isNotEmpty ? bankAcNo : 'N/A',
-      ifscCode: ifscCode.isNotEmpty ? ifscCode : 'N/A',
-      pan: pan.isNotEmpty ? pan : 'N/A',
+      empCode: empCode,
+      empName: empName,
+      designation: designation,
+      department: department,
+      bankAcNo: bankAcNo,
+      ifscCode: ifscCode,
+      pan: pan,
       grossSalary: grossSalary,
       totalDeductions: totalDeductions,
       netSalary: netSalary,
@@ -190,8 +261,8 @@ class NativePayslipData {
           : '',
       earnings: earnings,
       deductions: deductions,
-      month: month,
-      year: year,
+      month: parsedMonth,
+      year: parsedYear,
       financialYear: financialYear,
     );
   }

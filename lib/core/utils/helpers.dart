@@ -207,9 +207,7 @@ class AppHelpers {
       showAdminContactDialog(
         context,
         title: 'Contact Administrator',
-        message: message.isNotEmpty
-            ? message
-            : 'A required server configuration or database component is missing. Please contact your system administrator for assistance.',
+        message: 'A required server configuration or database component is missing. Please contact your system administrator for assistance.',
       );
       return;
     }

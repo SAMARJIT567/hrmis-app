@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 import 'dart:convert';
 import '../models/leave_model.dart';
 import '../../../core/services/api_service.dart';
@@ -14,12 +15,14 @@ class LeaveProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
   List<LeaveRequest> _all = [];
   List<LeaveRequest> _filtered = [];
-  List<CompOffCredit> _compOffReports = [];
+  final List<CompOffCredit> _compOffReports = [];
   bool _isLoading = false;
   String _filter = 'All';
   String? _lastErrorMessage;
 
   List<LeavePolicy> _policies = [];
+  List<String> _holidays = [];
+  final Map<String, double> _serverDaysCache = {};
 
   List<LeaveRequest> get requests => _filtered;
   List<LeaveRequest> get allRequests => _all;
@@ -28,6 +31,44 @@ class LeaveProvider extends ChangeNotifier {
   String? get lastErrorMessage => _lastErrorMessage;
   String get currentFilter => _filter;
   List<LeavePolicy> get policies => _policies;
+  List<String> get holidays => _holidays;
+  Map<String, double> get serverDaysCache => _serverDaysCache;
+
+  String getLeaveCacheKey(String fromDate, String toDate, String leaveType, bool isHalfDay) {
+    final from = _cleanDateString(fromDate);
+    final to = _cleanDateString(toDate);
+    return '$from|$to|${leaveType.trim().toLowerCase()}|$isHalfDay';
+  }
+
+  static String _cleanDateString(String input) {
+    final trimmed = input.trim();
+    if (trimmed.contains(' ')) {
+      return trimmed.split(' ').first;
+    }
+    return trimmed;
+  }
+
+  double? getServerDays(String fromDate, String toDate, String leaveType, bool isHalfDay) {
+    if (isHalfDay) return 0.5;
+    final key = getLeaveCacheKey(fromDate, toDate, leaveType, false);
+    if (_serverDaysCache.containsKey(key)) return _serverDaysCache[key];
+
+    for (var entry in _serverDaysCache.entries) {
+      final parts = entry.key.split('|');
+      if (parts.length >= 4) {
+        if ((parts[0] == _cleanDateString(fromDate) || parts[0] == fromDate) &&
+            (parts[1] == _cleanDateString(toDate) || parts[1] == toDate)) {
+          return entry.value;
+        }
+      }
+    }
+    return null;
+  }
+
+  void cacheServerDays(String fromDate, String toDate, String leaveType, bool isHalfDay, double days) {
+    final key = getLeaveCacheKey(fromDate, toDate, leaveType, isHalfDay);
+    _serverDaysCache[key] = days;
+  }
 
   Future<void> addCompOffReport(CompOffCredit report) async {
     _compOffReports.insert(0, report);
@@ -74,138 +115,31 @@ class LeaveProvider extends ChangeNotifier {
   int get totalCount => _all.length + _compOffReports.length;
 
   LeaveProvider() {
-    _loadFromPrefs().then((_) => loadLeaves());
+    _clearOldLocalLeaveStorage().then((_) => loadLeaves());
   }
 
-  Future<void> _loadFromPrefs() async {
+  Future<void> _clearOldLocalLeaveStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      
-      // Load Policies
-      final String? policiesJson = prefs.getString('leave_policies');
-      if (policiesJson != null) {
-        final List<dynamic> decoded = jsonDecode(policiesJson);
-        _policies = decoded.map((item) => LeavePolicy(
-          id: item['id'],
-          title: item['title'],
-          description: item['description'],
-          totalDays: item['totalDays'],
-          usedDays: item['usedDays'],
-          iconName: item['iconName'],
-          colorValue: item['colorValue'],
-        )).toList();
-      }
-      if (_policies.isEmpty) {
-        _policies = _getDefaultPolicies();
-      }
-
-      // Load Requests
-      final String? requestsJson = prefs.getString('leave_requests');
-      if (requestsJson != null) {
-        final List<dynamic> decoded = jsonDecode(requestsJson);
-        _all = decoded.map((item) => LeaveRequest(
-          id: item['id'],
-          employeeId: item['employeeId'],
-          employeeName: item['employeeName'],
-          department: item['department'],
-          leaveType: item['leaveType'],
-          fromDate: item['fromDate'],
-          toDate: item['toDate'],
-          days: item['days'].toDouble(),
-          reason: item['reason'],
-          status: item['status'],
-          appliedOn: item['appliedOn'],
-          approvedBy: item['approvedBy'],
-          remarks: item['remarks'],
-          attachment: item['attachment'],
-        )).toList();
-      }
-
-      // Load CompOff Reports
-      final String? compOffJson = prefs.getString('compoff_reports');
-      if (compOffJson != null) {
-        final List<dynamic> decoded = jsonDecode(compOffJson);
-        _compOffReports = decoded.map((item) => CompOffCredit(
-          id: item['id'],
-          employeeId: item['employeeId'],
-          employeeName: item['employeeName'],
-          dutyDate: item['dutyDate'],
-          expiryDate: item['expiryDate'],
-          reason: item['reason'],
-          status: item['status'],
-          attachment: item['attachment'],
-          duration: item['duration'],
-        )).toList();
-      }
-
-      _applyFilter();
-      notifyListeners();
+      await prefs.remove('leave_policies');
+      await prefs.remove('leave_requests');
+      await prefs.remove('compoff_reports');
+      await prefs.remove('server_leave_days_cache');
     } catch (e) {
-      debugPrint('Error loading data: $e');
+      debugPrint('Error clearing local leave storage: $e');
     }
   }
 
   Future<void> _savePolicies() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final String encoded = jsonEncode(_policies.map((p) => {
-        'id': p.id,
-        'title': p.title,
-        'description': p.description,
-        'totalDays': p.totalDays,
-        'usedDays': p.usedDays,
-        'iconName': p.iconName,
-        'colorValue': p.colorValue,
-      }).toList());
-      await prefs.setString('leave_policies', encoded);
-    } catch (e) {
-      debugPrint('Error saving policies: $e');
-    }
+    // 100% Database Driven: No local storage saving
   }
 
   Future<void> _saveRequests() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final String encoded = jsonEncode(_all.map((r) => {
-        'id': r.id,
-        'employeeId': r.employeeId,
-        'employeeName': r.employeeName,
-        'department': r.department,
-        'leaveType': r.leaveType,
-        'fromDate': r.fromDate,
-        'toDate': r.toDate,
-        'days': r.days,
-        'reason': r.reason,
-        'status': r.status,
-        'appliedOn': r.appliedOn,
-        'approvedBy': r.approvedBy,
-        'remarks': r.remarks,
-        'attachment': r.attachment,
-      }).toList());
-      await prefs.setString('leave_requests', encoded);
-    } catch (e) {
-      debugPrint('Error saving requests: $e');
-    }
+    // 100% Database Driven: No local storage saving
   }
 
   Future<void> _saveCompOffReports() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final String encoded = jsonEncode(_compOffReports.map((r) => {
-        'id': r.id,
-        'employeeId': r.employeeId,
-        'employeeName': r.employeeName,
-        'dutyDate': r.dutyDate,
-        'expiryDate': r.expiryDate,
-        'reason': r.reason,
-        'status': r.status,
-        'attachment': r.attachment,
-        'duration': r.duration,
-      }).toList());
-      await prefs.setString('compoff_reports', encoded);
-    } catch (e) {
-      debugPrint('Error saving reports: $e');
-    }
+    // 100% Database Driven: No local storage saving
   }
 
   Future<void> addLeaveRequest(LeaveRequest request) async {
@@ -222,6 +156,13 @@ class LeaveProvider extends ChangeNotifier {
     try {
       final response = await _apiService.getLeaves();
         
+        // Parse holidays from response if provided
+        if (response['holiday'] != null) {
+          _holidays = List<String>.from(response['holiday'].map((e) => e.toString()));
+        } else if (response['holidays'] != null) {
+          _holidays = List<String>.from(response['holidays'].map((e) => e.toString()));
+        }
+
         // Parse leave availability / policies dynamically from Laravel
         if (response['leave_availability'] != null) {
           final List<dynamic> availabilityList = response['leave_availability'];
@@ -256,6 +197,9 @@ class LeaveProvider extends ChangeNotifier {
                                   (item['back_date_entry']?.toString().toLowerCase() == 'yes');
             final documentMandate = (leaveType?['document_mandate']?.toString().toLowerCase() == 'yes') ||
                                     (item['document_mandate']?.toString().toLowerCase() == 'yes');
+            final isSandwich = (leaveType?['is_sandwich']?.toString().toLowerCase() == 'yes') ||
+                               (item['is_sandwich']?.toString().toLowerCase() == 'yes') ||
+                               (id == 'EL' || id == '2');
 
             return LeavePolicy(
               id: id,
@@ -267,6 +211,7 @@ class LeaveProvider extends ChangeNotifier {
               colorValue: colorValue,
               allowBackdate: allowBackdate,
               documentMandate: documentMandate,
+              isSandwich: isSandwich,
             );
           }).toList();
 
@@ -285,6 +230,7 @@ class LeaveProvider extends ChangeNotifier {
               final ltName = lt['name']?.toString() ?? (isTour ? 'Tour' : ltId);
               final allowBackdate = (lt['back_date_entry']?.toString().toLowerCase() == 'yes');
               final docMandate = (lt['document_mandate']?.toString().toLowerCase() == 'yes');
+              final isSandwich = isTour || (lt['is_sandwich']?.toString().toLowerCase() == 'yes');
 
               final existingIndex = updatedPolicies.indexWhere((p) =>
                   p.id == ltId || p.title.toLowerCase() == ltName.toLowerCase());
@@ -292,29 +238,27 @@ class LeaveProvider extends ChangeNotifier {
                 updatedPolicies[existingIndex] = updatedPolicies[existingIndex].copyWith(
                   allowBackdate: allowBackdate,
                   documentMandate: docMandate,
+                  isSandwich: isSandwich,
                 );
               } else {
                 updatedPolicies.add(
                   LeavePolicy(
                     id: ltId,
                     title: ltName,
-                    description: isTour ? 'Official Tour Duty.' : 'Policy: $ltName',
+                    description: isTour ? 'Official Tour Duty. Sandwich rule applies.' : 'Policy: $ltName',
                     totalDays: 0,
                     usedDays: 0,
                     iconName: isTour ? 'flight_takeoff_rounded' : 'event_note_rounded',
                     colorValue: isTour ? 0xFF7C3AED : 0xFF1E40AF,
                     allowBackdate: allowBackdate,
                     documentMandate: docMandate,
+                    isSandwich: isSandwich,
                   ),
                 );
               }
             }
           }
           _policies = updatedPolicies;
-        }
-
-        if (_policies.isEmpty) {
-          _policies = _getDefaultPolicies();
         }
 
         // Parse requests/applications
@@ -360,8 +304,9 @@ class LeaveProvider extends ChangeNotifier {
           }
         }
 
-        if (myApps != null) {
-          _all = myApps
+        final List<dynamic>? appsToProcess = myApps ?? otherApps;
+        if (appsToProcess != null) {
+          final rawReqs = appsToProcess
               .map((json) => LeaveRequest.fromJson(
                     json as Map<String, dynamic>,
                     leaveTypeMap: leaveTypeMap,
@@ -369,21 +314,64 @@ class LeaveProvider extends ChangeNotifier {
                     defaultDepartment: currentUserDept,
                   ))
               .toList();
-        } else if (otherApps != null) {
-          _all = otherApps
-              .map((json) => LeaveRequest.fromJson(
-                    json as Map<String, dynamic>,
-                    leaveTypeMap: leaveTypeMap,
-                    defaultEmployeeName: currentUserName,
-                    defaultDepartment: currentUserDept,
-                  ))
-              .toList();
+
+          final List<LeaveRequest> serverReqs = [];
+          for (var req in rawReqs) {
+            final isHalf = req.days == 0.5 ||
+                           req.reason.toLowerCase().contains('half day') ||
+                           req.reason.toLowerCase().contains('half-day');
+            double reqDays = req.days;
+            final cached = getServerDays(req.fromDate, req.toDate, req.leaveType, isHalf);
+            if (cached != null && cached > 0) {
+              reqDays = cached;
+            } else if (reqDays <= 0) {
+              // Check if previously present in _all with valid days (e.g. from optimistic apply)
+              final existing = _all.firstWhere(
+                (r) => r.fromDate == req.fromDate && r.toDate == req.toDate && r.leaveType == req.leaveType,
+                orElse: () => req,
+              );
+              if (existing.days > 0) {
+                reqDays = existing.days;
+                cacheServerDays(req.fromDate, req.toDate, req.leaveType, isHalf, reqDays);
+              }
+            }
+
+            final finalReq = (reqDays != req.days)
+                ? LeaveRequest(
+                    id: req.id,
+                    employeeId: req.employeeId,
+                    employeeName: req.employeeName,
+                    department: req.department,
+                    leaveType: req.leaveType,
+                    fromDate: req.fromDate,
+                    toDate: req.toDate,
+                    days: reqDays > 0 ? reqDays : (isHalf ? 0.5 : 1.0),
+                    reason: req.reason,
+                    status: req.status,
+                    appliedOn: req.appliedOn,
+                    approvedBy: req.approvedBy,
+                    remarks: req.remarks,
+                    attachment: req.attachment,
+                  )
+                : req;
+
+            serverReqs.add(finalReq);
+
+            // If days still unknown and not half-day, resolve asynchronously from server
+            if (!isHalf && (cached == null || cached <= 0)) {
+              resolveAndFetchServerDays(finalReq);
+            }
+          }
+
+          _all = serverReqs;
+          await _saveRequests();
         } else {
           _all = [];
+          await _saveRequests();
         }
       } catch (e) {
         debugPrint('❌ Error loading leaves: $e');
-        _all = [];
+        // Keep existing _all on network/parsing error to prevent blank screen
       }
 
     _applyFilter();
@@ -441,6 +429,9 @@ class LeaveProvider extends ChangeNotifier {
     required String toDate,
     required String reason,
     double? days,
+    String? isHalfDay,
+    String? halfDayDate,
+    String? halfDayType,
     String? filePath,
     String? fileName,
   }) async {
@@ -451,9 +442,14 @@ class LeaveProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final userJson = prefs.getString('user_data');
       String employeeId = '';
+      String currentUserName = 'Employee';
+      String currentUserDept = 'GMDA';
+      //Tour or Leave Apply endpoint
       if (userJson != null) {
         final Map<String, dynamic> data = jsonDecode(userJson);
-        employeeId = data['id']?.toString() ?? '';
+        employeeId = (data['user_id'] ?? data['id'])?.toString() ?? '';
+        if (data['name'] != null) currentUserName = data['name'].toString();
+        if (data['department'] != null) currentUserDept = data['department'].toString();
       }
 
       final response = await _apiService.applyLeave(
@@ -463,6 +459,9 @@ class LeaveProvider extends ChangeNotifier {
         toDate: toDate,
         reason: reason,
         days: days,
+        isHalfDay: isHalfDay,
+        halfDayDate: halfDayDate,
+        halfDayType: halfDayType,
         filePath: filePath,
         fileName: fileName,
       );
@@ -472,6 +471,42 @@ class LeaveProvider extends ChangeNotifier {
       
       if (rawMsg.toLowerCase().contains('saved') || rawMsg.toLowerCase().contains('success') || status == 'success') {
         _lastErrorMessage = null;
+
+        // Resolve leave title
+        String resolvedTypeName = leaveType;
+        final matchedPolicy = _policies.firstWhere(
+          (p) => p.id == leaveType || p.title.toLowerCase() == leaveType.toLowerCase(),
+          orElse: () => LeavePolicy(id: leaveType, title: leaveType == '14' ? 'Tour' : leaveType, description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
+        );
+        if (matchedPolicy.title.isNotEmpty) {
+          resolvedTypeName = matchedPolicy.title;
+        }
+
+        final optimisticReq = LeaveRequest(
+          id: (response['id'] ?? response['data']?['id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+          employeeId: employeeId,
+          employeeName: currentUserName,
+          department: currentUserDept,
+          leaveType: resolvedTypeName,
+          fromDate: fromDate,
+          toDate: toDate,
+          days: days ?? 1.0,
+          reason: reason,
+          status: 'pending',
+          appliedOn: DateFormat('dd-MM-yyyy').format(DateTime.now()),
+          attachment: fileName ?? filePath?.split(RegExp(r'[\\/]')).last,
+        );
+
+        if (days != null && days > 0) {
+          cacheServerDays(fromDate, toDate, leaveType, isHalfDay == 'yes', days);
+          cacheServerDays(fromDate, toDate, resolvedTypeName, isHalfDay == 'yes', days);
+        }
+
+        _all.removeWhere((r) => r.fromDate == fromDate && r.toDate == toDate && r.leaveType == resolvedTypeName);
+        _all.insert(0, optimisticReq);
+        _applyFilter();
+        notifyListeners();
+
         await loadLeaves(); // Reload to fetch the new leave record
         return true;
       }
@@ -498,40 +533,134 @@ class LeaveProvider extends ChangeNotifier {
     }
   }
 
-  List<LeavePolicy> _getDefaultPolicies() {
-    return const [
-      LeavePolicy(
-        id: 'CL',
-        title: 'Casual Leave',
-        description: 'Assam Govt: 12 days/year. No carry forward. Not a regular leave. Cannot be clubbed with EL/Medical. Sundays/Holidays in between are NOT counted.',
-        totalDays: 12,
-        iconName: 'event_available',
-        colorValue: 0xFF10B981,
-      ),
-      LeavePolicy(
-        id: 'EL',
-        title: 'Earned Leave',
-        description: 'Assam Govt Rules: 30 days/year (15+15 credit). Max 300 days accumulation. Sandwich rule applies. No clubbing with CL.',
-        totalDays: 30,
-        iconName: 'work_history',
-        colorValue: 0xFF3B82F6,
-      ),
-      LeavePolicy(
-        id: 'HPL',
-        title: 'Half Pay Leave',
-        description: 'Earned at 20 days/year. Provides Half Salary. Can be converted to Commuted Leave for Full Pay (2:1 ratio).',
-        totalDays: 20,
-        iconName: 'timelapse',
-        colorValue: 0xFFF59E0B,
-      ),
-      LeavePolicy(
-        id: 'COL',
-        title: 'Commuted Leave',
-        description: 'Medical ground leave with Full Pay. Note: 1 day Commuted Leave = 2 days HPL deduction. Medical certificate mandatory.',
-        totalDays: 10,
-        iconName: 'local_hospital',
-        colorValue: 0xFFEF4444,
-      ),
-    ];
+  Future<double?> calculateDaysViaApi({
+    required String fromDate,
+    required String toDate,
+    required String leaveTypeId,
+    bool isHalfDay = false,
+  }) async {
+    final result = await _apiService.calculateDaysFromApi(
+      fromDate: fromDate,
+      toDate: toDate,
+      leaveTypeId: leaveTypeId,
+      isHalfDay: isHalfDay,
+    );
+    if (result != null && result > 0) {
+      cacheServerDays(fromDate, toDate, leaveTypeId, isHalfDay, result);
+    }
+    return result;
+  }
+
+  Future<void> resolveAndFetchServerDays(LeaveRequest req) async {
+    final isHalf = req.days == 0.5 ||
+                   req.reason.toLowerCase().contains('half day') ||
+                   req.reason.toLowerCase().contains('half-day');
+    if (isHalf) return;
+
+    final fromYmd = _formatToYmd(req.fromDate);
+    final toYmd = _formatToYmd(req.toDate);
+    if (fromYmd.isEmpty || toYmd.isEmpty) return;
+
+    final cached = getServerDays(fromYmd, toYmd, req.leaveType, false);
+    if (cached != null && cached > 0) return;
+
+    String leaveTypeId = '1';
+    final cleanType = req.leaveType.toLowerCase();
+    if (cleanType.contains('tour') || req.leaveType == '14') {
+      leaveTypeId = '14';
+    } else if (cleanType.contains('casual') || cleanType == 'cl' || req.leaveType == '1') {
+      leaveTypeId = '1';
+    } else if (cleanType.contains('earned') || cleanType == 'el' || req.leaveType == '2') {
+      leaveTypeId = '2';
+    } else if (cleanType.contains('half pay') || cleanType == 'hpl' || req.leaveType == '3') {
+      leaveTypeId = '3';
+    } else if (cleanType.contains('commuted') || cleanType == 'col' || req.leaveType == '4') {
+      leaveTypeId = '4';
+    } else if (cleanType.contains('maternity') || req.leaveType == '9') {
+      leaveTypeId = '9';
+    } else if (cleanType.contains('child care') || req.leaveType == '11') {
+      leaveTypeId = '11';
+    } else if (cleanType.contains('matri pitri') || req.leaveType == '12') {
+      leaveTypeId = '12';
+    } else if (cleanType.contains('restricted') || req.leaveType == '13') {
+      leaveTypeId = '13';
+    } else {
+      final p = _policies.firstWhere(
+        (p) => p.title.toLowerCase() == cleanType || p.id == req.leaveType,
+        orElse: () => const LeavePolicy(id: '1', title: '', description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
+      );
+      if (p.id.isNotEmpty && int.tryParse(p.id) != null) {
+        leaveTypeId = p.id;
+      }
+    }
+
+    try {
+      final serverDays = await calculateDaysViaApi(
+        fromDate: fromYmd,
+        toDate: toYmd,
+        leaveTypeId: leaveTypeId,
+        isHalfDay: false,
+      );
+
+      if (serverDays != null && serverDays > 0) {
+        cacheServerDays(fromYmd, toYmd, req.leaveType, false, serverDays);
+        cacheServerDays(req.fromDate, req.toDate, req.leaveType, false, serverDays);
+        cacheServerDays(fromYmd, toYmd, leaveTypeId, false, serverDays);
+
+        final idx = _all.indexWhere((r) => r.id == req.id);
+        if (idx != -1) {
+          _all[idx] = LeaveRequest(
+            id: _all[idx].id,
+            employeeId: _all[idx].employeeId,
+            employeeName: _all[idx].employeeName,
+            department: _all[idx].department,
+            leaveType: _all[idx].leaveType,
+            fromDate: _all[idx].fromDate,
+            toDate: _all[idx].toDate,
+            days: serverDays,
+            reason: _all[idx].reason,
+            status: _all[idx].status,
+            appliedOn: _all[idx].appliedOn,
+            approvedBy: _all[idx].approvedBy,
+            remarks: _all[idx].remarks,
+            attachment: _all[idx].attachment,
+          );
+          _applyFilter();
+          notifyListeners();
+          await _saveRequests();
+        }
+      }
+    } catch (_) {}
+  }
+
+  String _formatToYmd(String input) {
+    try {
+      final trimmed = input.trim();
+      final dt = DateTime.tryParse(trimmed);
+      if (dt != null) {
+        return DateFormat('yyyy-MM-dd').format(dt);
+      }
+      if (trimmed.contains('-')) {
+        final parts = trimmed.split('-');
+        if (parts.length == 3) {
+          if (parts[0].length == 4) return trimmed;
+          if (parts[2].length == 4) {
+            return '${parts[2]}-${parts[1].padLeft(2, '0')}-${parts[0].padLeft(2, '0')}';
+          }
+        }
+      }
+      if (trimmed.contains('/')) {
+        final parts = trimmed.split('/');
+        if (parts.length == 3) {
+          if (parts[0].length == 4) {
+            return '${parts[0]}-${parts[1].padLeft(2, '0')}-${parts[2].padLeft(2, '0')}';
+          }
+          if (parts[2].length == 4) {
+            return '${parts[2]}-${parts[1].padLeft(2, '0')}-${parts[0].padLeft(2, '0')}';
+          }
+        }
+      }
+    } catch (_) {}
+    return input.trim();
   }
 }

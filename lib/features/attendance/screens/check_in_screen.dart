@@ -19,7 +19,8 @@ import '../providers/office_settings_provider.dart';
 import '../providers/employee_attendance_provider.dart';
 
 class CheckInScreen extends StatefulWidget {
-  const CheckInScreen({super.key});
+  final bool isCheckOut;
+  const CheckInScreen({super.key, this.isCheckOut = false});
 
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
@@ -500,7 +501,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         Expanded(
                           child: Center(
                             child: Text(
-                              'Check In',
+                              widget.isCheckOut ? 'Check Out' : 'Check In',
                               style: GoogleFonts.poppins(
                                 fontSize: 16.sp,
                                 fontWeight: FontWeight.w600,
@@ -991,19 +992,34 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
             if (!mounted) return;
             final zoneIdVal = matchedZone != null ? matchedZone['id'].toString() : '1';
-            final success = await context.read<EmployeeAttendanceProvider>().checkIn(
-              latitude: _latitude!,
-              longitude: _longitude!,
-              imagePath: capturedFile.path,
-              zoneId: zoneIdVal,
-            );
+            final bool success;
+            if (widget.isCheckOut) {
+              success = await context.read<EmployeeAttendanceProvider>().checkOut(
+                latitude: _latitude!,
+                longitude: _longitude!,
+                imagePath: capturedFile.path,
+                zoneId: zoneIdVal,
+              );
+            } else {
+              success = await context.read<EmployeeAttendanceProvider>().checkIn(
+                latitude: _latitude!,
+                longitude: _longitude!,
+                imagePath: capturedFile.path,
+                zoneId: zoneIdVal,
+              );
+            }
 
             if (success && mounted) {
-              AppHelpers.showSuccess(context, 'Attendance marked successfully!');
+              AppHelpers.showSuccess(
+                context,
+                widget.isCheckOut
+                    ? 'Attendance check-out marked successfully!'
+                    : 'Attendance marked successfully!',
+              );
               Navigator.pop(context);
             }
           } catch (e) {
-            debugPrint('❌ [CheckIn Error] $e');
+            debugPrint('❌ [${widget.isCheckOut ? "CheckOut" : "CheckIn"} Error] $e');
             if (mounted) {
               AppHelpers.showError(context, e.toString());
             }
@@ -1015,7 +1031,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
           ? SizedBox(width: 18.w, height: 18.h, child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
           : Icon(Icons.camera_alt_rounded, size: 20.sp),
         label: Text(
-          _isSubmitting ? 'Submitting Attendance...' : 'Capture & Check In',
+          _isSubmitting
+              ? 'Submitting Attendance...'
+              : (widget.isCheckOut ? 'Capture & Check Out' : 'Capture & Check In'),
           style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600)
         ),
         style: ElevatedButton.styleFrom(

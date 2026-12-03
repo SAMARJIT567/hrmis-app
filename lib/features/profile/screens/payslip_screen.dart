@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimensions.dart';
@@ -50,25 +51,108 @@ class _PayslipScreenState extends State<PayslipScreen> {
     final now = DateTime.now();
 
     final int currentYear = now.year;
-    final int maxYear = currentYear > 2026 ? currentYear : 2026;
-    _years = [];
-    for (int y = maxYear; y >= 2025; y--) {
-      _years.add(y);
+    // Dynamic list of years (current year and previous 5 years)
+    _years = List.generate(6, (i) => currentYear - i);
+
+    // Initial dynamic values
+    _selectedYear = currentYear;
+    _selectedMonth = now.month;
+
+    // Refresh user profile to ensure bank details, IFSC, and PAN are fresh in memory
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<AuthProvider>().fetchProfile(silent: true);
+      }
+    });
+
+    // Dynamically find and load the latest generated payslip
+    _loadLatestAvailablePayslip();
+  }
+
+  bool _isValidPayslipHtml(String html) {
+    if (html.isEmpty) return false;
+    if (html.contains('Salary Not Generated')) return false;
+    if (html.contains('Please select a Month and Year')) return false;
+    if (html.contains('Class &quot;NumberFormatter&quot; not found')) return false;
+    if (html.contains('Attempt to read property &quot;salaryTrans&quot; on null')) return false;
+    if (html.contains('Attempt to read property &quot;month&quot; on null')) return false;
+    if (html.contains('name="password"') || html.contains('Sign in to your account')) return false;
+    return true;
+  }
+
+  Future<void> _loadLatestAvailablePayslip() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    final now = DateTime.now();
+    final int currentYear = now.year;
+    final int currentMonth = now.month;
+
+    int testYear = currentYear;
+    int testMonth = currentMonth;
+    NativePayslipData? foundData;
+    int foundMonth = testMonth;
+    int foundYear = testYear;
+
+    // Dynamically search backwards from current month across up to 4 recent months
+    for (int i = 0; i < 4; i++) {
+      try {
+        debugPrint('🔍 [Payslip] Checking availability for: $testMonth/$testYear');
+        final html = await ApiService().fetchPayslipHtml(
+          month: testMonth,
+          year: testYear,
+        );
+
+        if (_isValidPayslipHtml(html)) {
+          final data = NativePayslipData.fromHtml(
+            html,
+            month: testMonth,
+            year: testYear,
+          );
+          if (data.netSalary != '₹0.00' || data.grossSalary != '₹0.00' || data.empCode.isNotEmpty) {
+            foundData = data;
+            foundMonth = data.month;
+            foundYear = data.year;
+            debugPrint('✅ [Payslip] Selected latest payslip: $foundMonth/$foundYear (Net: ${data.netSalary})');
+            break;
+          }
+        }
+      } catch (e) {
+        debugPrint('ℹ️ [Payslip] Month $testMonth/$testYear not available: $e');
+      }
+
+      testMonth--;
+      if (testMonth < 1) {
+        testMonth = 12;
+        testYear--;
+      }
     }
-    if (!_years.contains(2026)) _years.insert(0, 2026);
-    if (!_years.contains(2025)) _years.add(2025);
 
-    // Default to February 2026 which has generated payslip
-    _selectedYear = 2026;
-    _selectedMonth = 2;
+    if (!mounted) return;
 
-    _fetchPayslip();
+    if (foundData != null) {
+      setState(() {
+        _selectedMonth = foundMonth;
+        _selectedYear = foundYear;
+        _payslip = foundData;
+        _isLoading = false;
+        _errorMessage = null;
+      });
+    } else {
+      // If nothing found in past 12 months, fall back to current calendar month
+      setState(() {
+        _selectedMonth = currentMonth;
+        _selectedYear = currentYear;
+        _isLoading = false;
+        _errorMessage =
+            'Salary slip for ${_months[currentMonth - 1]} $currentYear has not been generated yet.';
+      });
+    }
   }
 
   Future<void> _fetchPayslip() async {
-    final int? currentEmpId =
-        int.tryParse(context.read<AuthProvider>().currentUser?.id ?? '');
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -80,11 +164,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
         year: _selectedYear,
       );
 
-      // If the salary block is not generated or contains error
-      if (html.isEmpty ||
-          html.contains('Class &quot;NumberFormatter&quot; not found') ||
-          html.contains('Attempt to read property &quot;salaryTrans&quot; on null') ||
-          html.contains('Salary Not Generated')) {
+      if (!_isValidPayslipHtml(html)) {
         if (!mounted) return;
         setState(() {
           _errorMessage =
@@ -95,54 +175,29 @@ class _PayslipScreenState extends State<PayslipScreen> {
         return;
       }
 
-      var data = NativePayslipData.fromHtml(
+      final data = NativePayslipData.fromHtml(
         html,
         month: _selectedMonth,
         year: _selectedYear,
       );
 
-      // If earnings and deductions are empty in HTML (due to backend pay-slip-indi bug),
-      // fetch real live line items directly from finance API endpoints!
-      if (data.earnings.isEmpty && data.deductions.isEmpty) {
-        try {
-          final breakdown = await ApiService().fetchPayslipBreakdown(
-            month: _selectedMonth,
-            year: _selectedYear,
-            empId: currentEmpId,
-          );
-
-          final earningsList = (breakdown['earnings'] ?? [])
-              .map((e) => PayslipItem(e['name'] ?? '', e['amount'] ?? ''))
-              .toList();
-          final deductionsList = (breakdown['deductions'] ?? [])
-              .map((d) => PayslipItem(d['name'] ?? '', d['amount'] ?? ''))
-              .toList();
-
-          if (earningsList.isNotEmpty || deductionsList.isNotEmpty) {
-            data = data.copyWith(
-              earnings: earningsList,
-              deductions: deductionsList,
-            );
-          }
-        } catch (_) {}
-      }
-
-      // If earnings and deductions could not be retrieved from DB, display Not Found
-      if (data.earnings.isEmpty && data.deductions.isEmpty) {
-        data = data.copyWith(
-          earnings: const [
-            PayslipItem('Claims Breakdown', 'Not Found'),
-          ],
-          deductions: const [
-            PayslipItem('Deductions Breakdown', 'Not Found'),
-          ],
-        );
+      // Verify it parsed real salary data
+      if (data.netSalary == '₹0.00' && data.grossSalary == '₹0.00' && data.empCode.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage =
+              'Salary slip for ${_months[_selectedMonth - 1]} $_selectedYear has not been generated yet.';
+          _payslip = null;
+          _isLoading = false;
+        });
+        return;
       }
 
       if (!mounted) return;
       setState(() {
         _payslip = data;
         _isLoading = false;
+        _errorMessage = null;
       });
     } catch (e, stack) {
       debugPrint('❌ [Payslip] Error fetching payslip: $e\n$stack');
@@ -360,13 +415,31 @@ class _PayslipScreenState extends State<PayslipScreen> {
   }
 
   Widget _buildOfficialPayslipDocument(AuthUser? user) {
-    final code = _payslip?.empCode ?? user?.empCode ?? 'NA';
-    final name = _payslip?.empName ?? user?.name ?? 'NA';
-    final designation = _payslip?.designation ?? user?.designation ?? 'NA';
-    final department = _payslip?.department ?? user?.department ?? 'NA';
-    final bankAcNo = _payslip?.bankAcNo ?? 'NA';
-    final ifsc = _payslip?.ifscCode ?? 'NA';
-    final pan = _payslip?.pan ?? 'NA';
+    bool isInvalid(String? val) {
+      if (val == null) return true;
+      final trimmed = val.trim().toUpperCase();
+      return trimmed.isEmpty ||
+          trimmed == 'NA' ||
+          trimmed == 'N/A' ||
+          trimmed == '-' ||
+          trimmed == 'NULL' ||
+          trimmed == 'NOT FOUND' ||
+          trimmed == 'UNDEFINED';
+    }
+
+    String resolve(String? payslipVal, String? profileVal, {String fallback = '—'}) {
+      if (!isInvalid(payslipVal)) return payslipVal!.trim();
+      if (!isInvalid(profileVal)) return profileVal!.trim();
+      return fallback;
+    }
+
+    final code = resolve(_payslip?.empCode, user?.empCode);
+    final name = resolve(_payslip?.empName, user?.name);
+    final designation = resolve(_payslip?.designation, user?.designation);
+    final department = resolve(_payslip?.department, user?.department);
+    final bankAcNo = resolve(_payslip?.bankAcNo, user?.bankAcNo);
+    final ifsc = resolve(_payslip?.ifscCode, user?.bankIfscNo);
+    final pan = resolve(_payslip?.pan, user?.panNo);
 
     final gross = _payslip?.grossSalary ?? '₹0.00';
     final deductions = _payslip?.totalDeductions ?? '₹0.00';
@@ -520,17 +593,41 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 ),
                 SizedBox(height: 12.h),
 
-                // ─── 2. Employee Details (Single Column) ───────
-                Column(
+                // ─── 2. Employee Details & QR Code (Exact Match to Web PDF) ───────
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _singleInfoRow('Emp Code:', code),
-                    _singleInfoRow('Name:', name),
-                    _singleInfoRow('Designation:', designation),
-                    _singleInfoRow('Department:', department),
-                    _singleInfoRow('Bank A/C No.:', bankAcNo),
-                    _singleInfoRow('IFSC Code:', ifsc),
-                    _singleInfoRow('PAN:', pan),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _singleInfoRow('Emp Code:', code),
+                          _singleInfoRow('Name:', name),
+                          _singleInfoRow('Designation:', designation),
+                          _singleInfoRow('Department:', department),
+                          _singleInfoRow('Bank A/C No.:', bankAcNo),
+                          _singleInfoRow('IFSC Code:', ifsc),
+                          _singleInfoRow('PAN:', pan),
+                        ],
+                      ),
+                    ),
+                    if (code.isNotEmpty && code != '—') ...[
+                      SizedBox(width: 8.w),
+                      Container(
+                        padding: EdgeInsets.all(4.r),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: const Color(0xFFCBD5E1), width: 1),
+                          borderRadius: BorderRadius.circular(6.r),
+                        ),
+                        child: QrImageView(
+                          data: 'https://aidchrmis.in/finance/public/final-pay-slip-qr/$code',
+                          version: QrVersions.auto,
+                          size: 68.r,
+                          gapless: false,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
 
@@ -565,7 +662,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 if (_payslip != null && _payslip!.earnings.isNotEmpty)
                   ..._payslip!.earnings.map((e) => _itemRow(e.name, e.amount))
                 else
-                  _itemRow('Claims Breakdown', 'Not Found'),
+                  _itemRow('Earnings & Allowances', gross),
 
                 // Total Earnings Bar
                 Container(
@@ -623,7 +720,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 if (_payslip != null && _payslip!.deductions.isNotEmpty)
                   ..._payslip!.deductions.map((d) => _itemRow(d.name, d.amount))
                 else
-                  _itemRow('Deductions Breakdown', 'Not Found'),
+                  _itemRow('Statutory & Other Deductions', deductions),
 
                 // Total Deductions Bar
                 Container(
@@ -857,7 +954,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
               border: Border.all(color: AppColors.border),
             ),
             child: Text(
-              'Tip: Try selecting February 2026 or January 2026',
+              'Tip: Select a different month or year from the dropdown above',
               style: GoogleFonts.poppins(
                 fontSize: 11.5.sp,
                 color: AppColors.primary,

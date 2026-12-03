@@ -45,12 +45,24 @@ class LeaveRequest {
   }) {
     final fromDateStr = json['from_date']?.toString() ?? json['applied_from_date']?.toString() ?? '';
     final toDateStr = json['to_date']?.toString() ?? json['applied_to_date']?.toString() ?? '';
-    double calculatedDays = 1.0;
+    final reasonStr = json['reason']?.toString().toLowerCase() ?? '';
+    final isHalfDayVal = json['is_half_day']?.toString().toLowerCase() == 'yes' ||
+                         (json['half_day'] != null && json['half_day']?.toString() != 'null' && json['half_day']?.toString().isNotEmpty == true) ||
+                         reasonStr.contains('half day') ||
+                         reasonStr.contains('half-day');
+    double calculatedDays = isHalfDayVal ? 0.5 : 0.0;
     try {
-      if (fromDateStr.isNotEmpty && toDateStr.isNotEmpty) {
-        final from = DateTime.parse(fromDateStr);
-        final to = DateTime.parse(toDateStr);
-        calculatedDays = to.difference(from).inDays + 1.0;
+      final rawDays = json['days'] ??
+                      json['total_days'] ??
+                      json['no_of_days'] ??
+                      json['leave_days'] ??
+                      json['duration'];
+      if (rawDays != null) {
+        calculatedDays = double.tryParse(rawDays.toString()) ?? (isHalfDayVal ? 0.5 : 0.0);
+      } else if (isHalfDayVal) {
+        calculatedDays = 0.5;
+      } else {
+        calculatedDays = 0.0;
       }
     } catch (_) {}
 
@@ -128,7 +140,7 @@ class LeaveRequest {
 
     return LeaveRequest(
       id: json['id']?.toString() ?? '',
-      employeeId: json['emp_id']?.toString() ?? json['emp_code']?.toString() ?? '',
+      employeeId: json['employee_id']?.toString() ?? json['user_id']?.toString() ?? json['emp_id']?.toString() ?? json['emp_code']?.toString() ?? '',
       employeeName: resolvedEmpName,
       department: resolvedDept,
       leaveType: resolvedLeaveType,
@@ -155,6 +167,7 @@ class LeavePolicy {
   final int colorValue;
   final bool allowBackdate;
   final bool documentMandate;
+  final bool isSandwich;
 
   const LeavePolicy({
     required this.id,
@@ -166,6 +179,7 @@ class LeavePolicy {
     required this.colorValue,
     this.allowBackdate = false,
     this.documentMandate = false,
+    this.isSandwich = false,
   });
 
   LeavePolicy copyWith({
@@ -173,6 +187,7 @@ class LeavePolicy {
     int? usedDays,
     bool? allowBackdate,
     bool? documentMandate,
+    bool? isSandwich,
   }) {
     return LeavePolicy(
       id: id,
@@ -184,6 +199,7 @@ class LeavePolicy {
       colorValue: colorValue,
       allowBackdate: allowBackdate ?? this.allowBackdate,
       documentMandate: documentMandate ?? this.documentMandate,
+      isSandwich: isSandwich ?? this.isSandwich,
     );
   }
 }

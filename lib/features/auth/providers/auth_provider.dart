@@ -66,10 +66,23 @@ class AuthUser {
   String? get caste => rawData?['caste_id']?.toString();
   String? get personalFileNo => rawData?['personal_file_no']?.toString();
   String? get retirementDate => rawData?['date_of_retirement']?.toString();
-  String? get bankAcNo => rawData?['bank_ac_no']?.toString();
-  String? get bankIfscNo => rawData?['bank_ifsc_no']?.toString();
-  String? get bankName => rawData?['bank_name']?.toString();
-  String? get panNo => rawData?['pan_no']?.toString();
+  String? get bankAcNo =>
+      rawData?['bank_ac_no']?.toString() ??
+      rawData?['account_no']?.toString() ??
+      rawData?['bank_account_no']?.toString() ??
+      rawData?['bank_ac']?.toString();
+  String? get bankIfscNo =>
+      rawData?['bank_ifsc_no']?.toString() ??
+      rawData?['ifsc_code']?.toString() ??
+      rawData?['ifsc']?.toString() ??
+      rawData?['bank_ifsc']?.toString();
+  String? get bankName =>
+      rawData?['bank_name']?.toString() ??
+      rawData?['bank']?.toString();
+  String? get panNo =>
+      rawData?['pan_no']?.toString() ??
+      rawData?['pan']?.toString() ??
+      rawData?['pan_number']?.toString();
   String? get aadharNumber => rawData?['aadhar_number']?.toString();
   String? get pfNo => rawData?['pf_no']?.toString();
   String? get uanNo => rawData?['uan_no']?.toString();
@@ -175,7 +188,7 @@ class AuthUser {
     combinedRaw.addAll(json);
 
     return AuthUser(
-      id: json['id']?.toString() ?? '',
+      id: (json['user_id'] ?? json['id'])?.toString() ?? '',
       name: resolvedName,
       email: json['email'] ?? '',
       role: resolvedRole,
@@ -332,6 +345,13 @@ class AuthProvider extends ChangeNotifier {
       if (empData != null) {
         combinedUserData.addAll(empData);
         combinedUserData['raw_employee'] = empData;
+        if (empData['user_id'] != null) {
+          combinedUserData['user_id'] = empData['user_id'];
+          combinedUserData['id'] = empData['user_id'];
+        } else if (userData['id'] != null) {
+          combinedUserData['user_id'] = userData['id'];
+          combinedUserData['id'] = userData['id'];
+        }
       }
 
       _token = token;
@@ -489,6 +509,13 @@ class AuthProvider extends ChangeNotifier {
         if (empData != null && empData is Map) {
           final empMap = empData as Map<String, dynamic>;
           merged.addAll(empMap);
+          if (empMap['user_id'] != null) {
+            merged['user_id'] = empMap['user_id'];
+            merged['id'] = empMap['user_id'];
+          } else if (userData['id'] != null) {
+            merged['user_id'] = userData['id'];
+            merged['id'] = userData['id'];
+          }
           merged['gender'] = empMap['gender'];
           merged['emp_code'] = empMap['code'] ?? userData['emp_code'];
           merged['mobile_number'] = empMap['mobile_number'];

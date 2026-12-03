@@ -333,11 +333,15 @@ class ApiService {
     required String toDate,
     required String reason,
     double? days,
+    String? isHalfDay,
+    String? halfDayDate,
+    String? halfDayType,
     String? filePath,
     String? fileName,
   }) async {
     try {
       dynamic data;
+      final bool halfDayFlag = isHalfDay == 'yes' || days == 0.5;
       if (filePath != null && filePath.isNotEmpty) {
         data = FormData.fromMap({
           'employee_id': employeeId,
@@ -346,6 +350,11 @@ class ApiService {
           'to_date': toDate,
           'reason': reason,
           if (days != null) 'days': days,
+          if (halfDayFlag) ...{
+            'is_half_day': 'yes',
+            'half_day': halfDayDate ?? formDate,
+            'half_day_type': halfDayType ?? 'first_half',
+          },
           'attachment': await MultipartFile.fromFile(
             filePath,
             filename: fileName ?? filePath.split(RegExp(r'[\\/]')).last,
@@ -359,6 +368,11 @@ class ApiService {
           'to_date': toDate,
           'reason': reason,
           if (days != null) 'days': days,
+          if (halfDayFlag) ...{
+            'is_half_day': 'yes',
+            'half_day': halfDayDate ?? formDate,
+            'half_day_type': halfDayType ?? 'first_half',
+          },
         };
       }
 
@@ -423,30 +437,123 @@ class ApiService {
     }
   }
 
+  Future<double?> calculateDaysFromApi({
+    required String fromDate,
+    required String toDate,
+    required String leaveTypeId,
+    bool isHalfDay = false,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'from_date': fromDate,
+        'to_date': toDate,
+        'leave_type_id': leaveTypeId,
+        'is_half_day': isHalfDay ? 'yes' : 'no',
+      });
+
+      final response = await _leaveDio.post(
+        '/calculate-days',
+        data: formData,
+        options: Options(headers: {'Accept': 'application/json'}),
+      );
+
+      if (response.data != null && response.data is Map) {
+        final dataMap = response.data as Map;
+        final totalDaysVal = dataMap['data']?['total_days'] ?? dataMap['total_days'];
+        if (totalDaysVal != null) {
+          return double.tryParse(totalDaysVal.toString());
+        }
+      }
+    } on DioException catch (e) {
+      debugPrint('calculateDaysFromApi DioException: ${e.message}');
+    } catch (e) {
+      debugPrint('calculateDaysFromApi error: $e');
+    }
+    return null;
+  }
+
   // ─── FINANCE METHODS (Port 8003) ────────────────────────────────
+  static String? _financeCookieCache;
+
   Future<String> fetchPayslipHtml({required int month, required int year}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('jwt_token') ?? '';
-      final url = '$financeBaseUrl/pay-slip-indi?token=$token&month=$month&year=$year';
 
       final client = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+        headers: {
+          'Accept': 'text/html,application/xhtml+xml',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       ));
 
+      // Obtain session cookies if not already cached
+      if (_financeCookieCache == null || _financeCookieCache!.isEmpty) {
+        if (token.isNotEmpty) {
+          try {
+            final authRes = await client.get(
+              '$financeBaseUrl/pay-slip-indi?token=$token',
+              options: Options(
+                responseType: ResponseType.plain,
+                followRedirects: false,
+                validateStatus: (s) => s != null && s < 500,
+              ),
+            );
+            final setCookies = authRes.headers['set-cookie'] ?? [];
+            if (setCookies.isNotEmpty) {
+              _financeCookieCache = setCookies
+                  .map((c) => c.split(';').first.trim())
+                  .where((c) => c.isNotEmpty)
+                  .join('; ');
+              debugPrint('🔑 [Payslip] Obtained finance session cookie');
+            }
+          } catch (e) {
+            debugPrint('⚠️ [Payslip] Error establishing session cookie: $e');
+          }
+        }
+      }
+
+      final hasCookie = _financeCookieCache != null && _financeCookieCache!.isNotEmpty;
+      final url = hasCookie
+          ? '$financeBaseUrl/pay-slip-indi?month=$month&year=$year'
+          : '$financeBaseUrl/pay-slip-indi?token=$token&month=$month&year=$year';
+
+      debugPrint('🔍 [Payslip] Fetching: $url');
       final response = await client.get(
         url,
         options: Options(
           responseType: ResponseType.plain,
           headers: {
-            'Accept': 'text/html,application/xhtml+xml',
+            if (hasCookie) 'Cookie': _financeCookieCache!,
           },
         ),
       );
-      return response.data?.toString() ?? '';
+      final html = response.data?.toString() ?? '';
+
+      // If session expired, clear cache and retry once
+      if (hasCookie && (html.contains('name="password"') || html.contains('Please select a Month and Year'))) {
+        _financeCookieCache = null;
+        return fetchPayslipHtml(month: month, year: year);
+      }
+
+      // If server returned login redirect or error page
+      if (html.isEmpty ||
+          html.contains('name="password"') ||
+          html.contains('Sign in to your account') ||
+          html.contains('Salary Not Generated') ||
+          html.contains('Please select a Month and Year') ||
+          html.contains('Attempt to read property &quot;month&quot; on null')) {
+        debugPrint('ℹ️ [Payslip] Month $month/$year: Not generated or invalid');
+        return '';
+      }
+
+      debugPrint('✅ [Payslip] Loaded payslip HTML (${html.length} chars) for $month/$year');
+      return html;
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('ℹ️ [Payslip] DioException for $month/$year: ${e.response?.statusCode}');
+      return '';
     }
   }
 
@@ -477,7 +584,7 @@ class ApiService {
         if (userDataStr != null && userDataStr.isNotEmpty) {
           try {
             final Map<String, dynamic> uMap = jsonDecode(userDataStr);
-            targetEmpId = int.tryParse(uMap['id']?.toString() ?? '') ?? 0;
+            targetEmpId = int.tryParse((uMap['user_id'] ?? uMap['id'])?.toString() ?? '') ?? 0;
           } catch (_) {}
         }
       }
