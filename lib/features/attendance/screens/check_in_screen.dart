@@ -1,6 +1,8 @@
 // ============================================================
 // 📁 lib/features/attendance/screens/check_in_screen.dart
 // ============================================================
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -9,10 +11,12 @@ import 'package:camera/camera.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:ui';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/permission_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/office_settings_provider.dart';
@@ -26,13 +30,15 @@ class CheckInScreen extends StatefulWidget {
   State<CheckInScreen> createState() => _CheckInScreenState();
 }
 
-class _CheckInScreenState extends State<CheckInScreen> {
+class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserver {
   final LocationService _locationService = LocationService();
   final ApiService _api = ApiService();
+  final PermissionService _permissionService = PermissionService();
   
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
   bool _isCameraInitialized = false;
+  bool _isCameraInitializing = false;
   String? _cameraErrorMessage;
   
   double? _latitude;
@@ -51,35 +57,78 @@ class _CheckInScreenState extends State<CheckInScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeAll();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      final controller = _cameraController;
+      _cameraController = null;
+      if (mounted) {
+        setState(() {
+          _isCameraInitialized = false;
+        });
+      } else {
+        _isCameraInitialized = false;
+      }
+      controller?.dispose();
+    } else if (state == AppLifecycleState.resumed && mounted) {
+      _reinitializeCameraOnResume();
+    }
+  }
+
+  Future<void> _reinitializeCameraOnResume() async {
+    if (_cameraController != null || _isCameraInitializing) return;
+    final status = await _permissionService.ensureLocationPermission();
+    if (!mounted) return;
+    if (status == AppPermissionStatus.granted && _cameraController == null && !_isCameraInitializing) {
+      await _initializeCamera();
+    }
+  }
+
   Future<void> _initializeCamera() async {
+    if (_isCameraInitializing) return;
+    _isCameraInitializing = true;
     try {
+      final previousController = _cameraController;
+      _cameraController = null;
       if (mounted) {
         setState(() {
           _cameraErrorMessage = null;
           _isCameraInitialized = false;
         });
+      } else {
+        _isCameraInitialized = false;
       }
+      if (previousController != null) {
+        await previousController.dispose();
+      }
+
       _cameras = await availableCameras();
+      if (!mounted) return;
+
       if (_cameras != null && _cameras!.isNotEmpty) {
         final frontCamera = _cameras!.firstWhere(
           (camera) => camera.lensDirection == CameraLensDirection.front,
           orElse: () => _cameras![0],
         );
-        _cameraController = CameraController(
+        final controller = CameraController(
           frontCamera, 
           ResolutionPreset.medium, 
           enableAudio: false,
         );
-        await _cameraController!.initialize();
-        if (mounted) {
-          setState(() {
-            _isCameraInitialized = true;
-            _cameraErrorMessage = null;
-          });
+        await controller.initialize();
+        if (!mounted) {
+          await controller.dispose();
+          return;
         }
+        _cameraController = controller;
+        setState(() {
+          _isCameraInitialized = true;
+          _cameraErrorMessage = null;
+        });
       } else {
         if (mounted) {
           setState(() {
@@ -89,11 +138,24 @@ class _CheckInScreenState extends State<CheckInScreen> {
       }
     } catch (e) {
       debugPrint('❌ Camera error: $e');
+      final isDenied = _permissionService.isPermissionDeniedError(e);
       if (mounted) {
         setState(() {
-          _cameraErrorMessage = 'Camera permission required. Please allow camera access in App Settings.';
+          _isCameraInitialized = false;
+          _cameraErrorMessage = isDenied
+              ? _permissionService.classifyMediaException(e)
+              : 'Camera permission required. Please allow camera access in App Settings.';
         });
+        if (isDenied) {
+          AppHelpers.showPermissionDeniedDialog(
+            context,
+            title: 'Camera Permission Required',
+            message: _permissionService.classifyMediaException(e),
+          );
+        }
       }
+    } finally {
+      _isCameraInitializing = false;
     }
   }
 
@@ -147,17 +209,43 @@ class _CheckInScreenState extends State<CheckInScreen> {
       }
     }();
 
-    // 2. Parallel Camera Init
-    final cameraInitFuture = _initializeCamera();
+    // 2. Sequential Location Permission -> Camera Init -> GPS Fetch (in parallel with backend sync)
+    final hardwareInitFuture = () async {
+      final permStatus = await _permissionService.ensureLocationPermission();
+      if (!mounted) return;
 
-    // 3. Parallel GPS Lock
-    final gpsFuture = _fetchGPSCoordinates();
+      if (permStatus != AppPermissionStatus.granted) {
+        setState(() {
+          _isLocationError = true;
+          _locationStatus = permStatus == AppPermissionStatus.serviceDisabled
+              ? 'Location services (GPS) are disabled.'
+              : 'Location permission is required.';
+        });
+        if (permStatus == AppPermissionStatus.serviceDisabled) {
+          AppHelpers.showPermissionDeniedDialog(
+            context,
+            title: 'GPS is Turned Off',
+            message: 'Location services (GPS) must be enabled to check in/out. Please turn on GPS.',
+            openLocationSettings: true,
+          );
+        } else {
+          AppHelpers.showPermissionDeniedDialog(
+            context,
+            title: 'Location Permission Required',
+            message: 'Location permission is required for attendance verification. Please grant location access in App Settings.',
+          );
+        }
+        return;
+      }
 
-    // Wait for all in parallel
+      await _initializeCamera();
+      if (!mounted) return;
+      await _fetchGPSCoordinates();
+    }();
+
     await Future.wait([
       syncBackendFuture,
-      cameraInitFuture,
-      gpsFuture,
+      hardwareInitFuture,
     ]);
     
     if (mounted) setState(() => _isLoading = false);
@@ -242,9 +330,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
+    _cameraController = null;
     super.dispose();
   }
+
+  double _toDouble(dynamic val) =>
+      (val as num?)?.toDouble() ?? double.tryParse(val?.toString() ?? '') ?? 0.0;
 
   bool _isPointInPolygon(double latitude, double longitude, List<dynamic> vertices) {
     if (vertices.length < 3) return false;
@@ -256,11 +349,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
       final pi = vertices[i];
       final pj = vertices[j];
 
-      final latI = (pi['lat'] ?? pi['latitude'] ?? 0.0) as double;
-      final lngI = (pi['lng'] ?? pi['longitude'] ?? 0.0) as double;
+      final latI = _toDouble(pi['lat'] ?? pi['latitude']);
+      final lngI = _toDouble(pi['lng'] ?? pi['longitude']);
 
-      final latJ = (pj['lat'] ?? pj['latitude'] ?? 0.0) as double;
-      final lngJ = (pj['lng'] ?? pj['longitude'] ?? 0.0) as double;
+      final latJ = _toDouble(pj['lat'] ?? pj['latitude']);
+      final lngJ = _toDouble(pj['lng'] ?? pj['longitude']);
 
       if ((lngI > longitude) != (lngJ > longitude) &&
           (latitude < (latJ - latI) * (longitude - lngI) / (lngJ - lngI) + latI)) {
@@ -277,8 +370,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
     double sumLat = 0.0;
     double sumLng = 0.0;
     for (var v in vertices) {
-      sumLat += (v['lat'] ?? v['latitude'] ?? 0.0) as double;
-      sumLng += (v['lng'] ?? v['longitude'] ?? 0.0) as double;
+      sumLat += _toDouble(v['lat'] ?? v['latitude']);
+      sumLng += _toDouble(v['lng'] ?? v['longitude']);
     }
     return {
       'latitude': sumLat / vertices.length,
@@ -421,10 +514,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 SizedBox(
                   width: 56.w,
                   height: 56.h,
-                  child: const CircularProgressIndicator(
-                    color: AppColors.primary,
-                    strokeWidth: 3.5,
-                  ),
+                  child: const CircularProgressIndicator.adaptive(),
                 ),
                 SizedBox(height: 24.h),
                 Text(
@@ -577,10 +667,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
                               SizedBox(
                                 width: 56.w,
                                 height: 56.h,
-                                child: const CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 3.5,
-                                ),
+                                child: (!kIsWeb && Platform.isIOS)
+                                    ? const CupertinoActivityIndicator(
+                                        color: Colors.white,
+                                        radius: 14,
+                                      )
+                                    : const CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 3.5,
+                                      ),
                               ),
                               SizedBox(height: 28.h),
                               Text(
@@ -954,6 +1049,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: (_isSubmitting) ? null : () async {
+          AppHelpers.hapticLight();
           setState(() => _isSubmitting = true);
 
           try {
@@ -970,23 +1066,50 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 capturedFile = await _cameraController!.takePicture();
               } catch (e) {
                 debugPrint('❌ Inline capture failed, launching native camera picker: $e');
+                if (_permissionService.isPermissionDeniedError(e)) {
+                  if (mounted) {
+                    AppHelpers.showPermissionDeniedDialog(
+                      context,
+                      title: 'Camera Permission Required',
+                      message: _permissionService.classifyMediaException(e),
+                    );
+                  }
+                  return;
+                }
               }
             }
 
             if (capturedFile == null) {
-              final picker = ImagePicker();
-              final pickedFile = await picker.pickImage(
-                source: ImageSource.camera,
-                preferredCameraDevice: CameraDevice.front,
-                imageQuality: 100,
-              );
-              if (pickedFile != null) {
-                capturedFile = XFile(pickedFile.path);
+              try {
+                final picker = ImagePicker();
+                final pickedFile = await picker.pickImage(
+                  source: ImageSource.camera,
+                  preferredCameraDevice: CameraDevice.front,
+                  imageQuality: 80,
+                  maxWidth: 1080,
+                );
+                if (pickedFile != null) {
+                  capturedFile = XFile(pickedFile.path);
+                }
+              } catch (e) {
+                debugPrint('❌ ImagePicker failed: $e');
+                if (mounted) {
+                  if (_permissionService.isPermissionDeniedError(e)) {
+                    AppHelpers.showPermissionDeniedDialog(
+                      context,
+                      title: 'Camera Permission Required',
+                      message: _permissionService.classifyMediaException(e),
+                    );
+                  } else {
+                    AppHelpers.showError(context, _permissionService.classifyMediaException(e));
+                  }
+                }
+                return;
               }
             }
 
             if (capturedFile == null) {
-              setState(() => _isSubmitting = false);
+              if (mounted) setState(() => _isSubmitting = false);
               return;
             }
 
@@ -1028,7 +1151,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
           }
         },
         icon: _isSubmitting
-          ? SizedBox(width: 18.w, height: 18.h, child: const CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+          ? SizedBox(
+              width: 18.w,
+              height: 18.h,
+              child: (!kIsWeb && Platform.isIOS)
+                  ? const CupertinoActivityIndicator(color: Colors.white, radius: 9)
+                  : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+            )
           : Icon(Icons.camera_alt_rounded, size: 20.sp),
         label: Text(
           _isSubmitting

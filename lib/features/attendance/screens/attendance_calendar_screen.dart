@@ -13,6 +13,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../providers/employee_attendance_provider.dart';
 import '../../leave/providers/leave_provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../shared/widgets/adaptive_app_bar.dart';
 
 class AttendanceCalendarScreen extends StatefulWidget {
   const AttendanceCalendarScreen({super.key});
@@ -181,14 +182,13 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
+      appBar: AdaptiveAppBar(
         title: Text(
           'Attendance Calendar',
           style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
         ),
         centerTitle: false,
         backgroundColor: Colors.white,
-        elevation: 0,
         leading: Navigator.canPop(context)
             ? IconButton(
                 icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary),
@@ -216,6 +216,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     return Container(
       margin: EdgeInsets.only(right: 8.w),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
             icon: Icon(Icons.chevron_left, color: AppColors.primary),
@@ -591,6 +592,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         border: isFutureDate ? Border.all(color: AppColors.border) : null,
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 40.w, height: 40.h,

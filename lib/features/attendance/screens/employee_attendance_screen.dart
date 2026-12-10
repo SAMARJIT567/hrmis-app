@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/permission_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/providers/navigation_provider.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -319,6 +320,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
                   label: 'Submit Attendance', 
                   color: AppColors.success, 
                   onTap: () {
+                    AppHelpers.hapticLight();
                     context.read<AuthProvider>().fetchProfile(silent: true);
                     Navigator.push(
                       context,
@@ -332,6 +334,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
                   label: 'Submit Attendance', 
                   color: AppColors.success, 
                   onTap: () {
+                    AppHelpers.hapticLight();
                     context.read<AuthProvider>().fetchProfile(silent: true);
                     Navigator.push(
                       context,
@@ -1087,27 +1090,26 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
   }
 
   Future<void> _checkAndPromptLocation() async {
-    if (_isLocationDialogShowing) return;
+    if (_isLocationDialogShowing || !mounted) return;
 
     // 1. Check & Request location permission
     LocationPermission permission = await Geolocator.checkPermission();
+    if (!mounted) return;
     if (permission == LocationPermission.denied || permission == LocationPermission.unableToDetermine) {
       permission = await Geolocator.requestPermission();
+      if (!mounted) return;
     }
     
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      if (mounted) {
-        _showPermissionRequiredDialog();
-      }
+      _showPermissionRequiredDialog();
       return; // Stop here if permission not granted
     }
 
     // 2. Check if location services (GPS) are enabled
     final isGpsEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!mounted) return;
     if (!isGpsEnabled) {
-      if (mounted) {
-        _showGpsRequiredDialog();
-      }
+      _showGpsRequiredDialog();
     }
   }
 
@@ -1116,44 +1118,21 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       _isLocationDialogShowing = true;
     });
 
-    showDialog(
-      context: context,
+    AppHelpers.showAdaptiveDialog(
+      context,
+      title: 'Permission Required',
+      message: 'Location permission is required for attendance management. Please grant location access in App Settings.',
+      confirmText: 'Open Settings',
       barrierDismissible: false,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Row(
-            children: [
-              Icon(Icons.location_off_rounded, color: AppColors.error, size: 24.sp),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Text(
-                  'Permission Required',
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 16.sp),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'Location permission is required for attendance management. Please grant location access in App Settings.',
-            style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                setState(() {
-                  _isLocationDialogShowing = false;
-                });
-                Navigator.pop(dialogCtx);
-                await Geolocator.openAppSettings();
-              },
-              child: Text(
-                'Open Settings',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.primary),
-              ),
-            ),
-          ],
-        );
+      onConfirm: () {
+        if (mounted) {
+          setState(() {
+            _isLocationDialogShowing = false;
+          });
+        } else {
+          _isLocationDialogShowing = false;
+        }
+        PermissionService().openAppSettings();
       },
     );
   }
@@ -1163,44 +1142,21 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       _isLocationDialogShowing = true;
     });
 
-    showDialog(
-      context: context,
+    AppHelpers.showAdaptiveDialog(
+      context,
+      title: 'GPS is Turned Off',
+      message: 'Location services (GPS) must be enabled to check in/out and view attendance. Please turn on GPS.',
+      confirmText: 'Turn On GPS',
       barrierDismissible: false,
-      builder: (dialogCtx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
-          title: Row(
-            children: [
-              Icon(Icons.gps_off_rounded, color: AppColors.warning, size: 24.sp),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Text(
-                  'GPS is Turned Off',
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 16.sp),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            'Location services (GPS) must be enabled to check in/out and view attendance. Please turn on GPS.',
-            style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                setState(() {
-                  _isLocationDialogShowing = false;
-                });
-                Navigator.pop(dialogCtx);
-                await Geolocator.openLocationSettings();
-              },
-              child: Text(
-                'Turn On GPS',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.primary),
-              ),
-            ),
-          ],
-        );
+      onConfirm: () {
+        if (mounted) {
+          setState(() {
+            _isLocationDialogShowing = false;
+          });
+        } else {
+          _isLocationDialogShowing = false;
+        }
+        PermissionService().openLocationSettings();
       },
     );
   }
