@@ -5,6 +5,9 @@
 // Uses Google Fonts (Poppins) for professional look.
 // ============================================================
 
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
@@ -16,6 +19,16 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
+      splashFactory: Platform.isIOS
+          ? NoSplash.splashFactory
+          : InkRipple.splashFactory,
+      highlightColor: Platform.isIOS ? Colors.transparent : null,
 
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,

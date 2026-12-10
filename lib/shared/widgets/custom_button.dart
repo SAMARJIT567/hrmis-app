@@ -5,6 +5,9 @@
 // Every style property is customizable via parameters.
 // ============================================================
 
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -108,10 +111,15 @@ class CustomButton extends StatelessWidget {
           SizedBox(
             width: 18.w,
             height: 18.h,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.0,
-              color: _fgColor,
-            ),
+            child: Platform.isIOS
+                ? CupertinoActivityIndicator(
+                    radius: 9.r,
+                    color: _fgColor,
+                  )
+                : CircularProgressIndicator(
+                    strokeWidth: 2.0,
+                    color: _fgColor,
+                  ),
           )
         else
           Text(

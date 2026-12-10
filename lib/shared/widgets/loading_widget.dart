@@ -4,6 +4,9 @@
 // Reusable loading and empty state widgets.
 // ============================================================
 
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -44,10 +47,15 @@ class FullScreenLoader extends StatelessWidget {
               SizedBox(
                 width: 40.w,
                 height: 40.h,
-                child: const CircularProgressIndicator(
-                  color: AppColors.primary,
-                  strokeWidth: 3,
-                ),
+                child: Platform.isIOS
+                    ? CupertinoActivityIndicator(
+                        radius: 14.r,
+                        color: AppColors.primary,
+                      )
+                    : const CircularProgressIndicator(
+                        color: AppColors.primary,
+                        strokeWidth: 3,
+                      ),
               ),
               if (message != null) ...[
                 SizedBox(height: 16.h),
@@ -80,10 +88,15 @@ class InlineLoader extends StatelessWidget {
       child: SizedBox(
         width: size.w,
         height: size.h,
-        child: CircularProgressIndicator(
-          strokeWidth: 2.5,
-          color: color ?? AppColors.primary,
-        ),
+        child: Platform.isIOS
+            ? CupertinoActivityIndicator(
+                radius: (size / 2).r,
+                color: color ?? AppColors.primary,
+              )
+            : CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: color ?? AppColors.primary,
+              ),
       ),
     );
   }
