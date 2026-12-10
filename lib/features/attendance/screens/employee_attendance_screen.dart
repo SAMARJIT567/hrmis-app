@@ -11,7 +11,6 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/services/location_service.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/providers/navigation_provider.dart';

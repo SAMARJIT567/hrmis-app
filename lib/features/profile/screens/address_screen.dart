@@ -10,7 +10,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/utils/helpers.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'edit_address_screen.dart';
@@ -192,16 +191,6 @@ class _AddressScreenState extends State<AddressScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  void _showContactAdminDialog(BuildContext context) {
-    AppHelpers.showAdaptiveDialog(
-      context,
-      title: 'Contact Administrator',
-      message:
-          'Address details are part of your official service records and can only be updated by the administration.\n\nPlease contact your HR Department or System Administrator with valid address proof to update your records.',
-      confirmText: 'Understood',
     );
   }
 
