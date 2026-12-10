@@ -182,7 +182,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       pinned: true,
       elevation: 0,
       backgroundColor: AppColors.primary,
-      toolbarHeight: 62.h,
+      toolbarHeight: 68.h,
       titleSpacing: 20.w,
       title: Row(
         children: [
@@ -399,7 +399,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
     required Color bgColor,
   }) {
     return Container(
-      padding: EdgeInsets.symmetric(vertical: 16.h),
+      padding: EdgeInsets.symmetric(vertical: 16.h, horizontal: 6.w),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16.r),
@@ -415,8 +415,20 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
             child: Icon(icon, color: color, size: 24.sp),
           ),
           SizedBox(height: 8.h),
-          Text(title, style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-          Text(subtitle, style: GoogleFonts.poppins(fontSize: 10.sp, color: AppColors.textTertiary)),
+          Text(
+            title,
+            style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            subtitle,
+            style: GoogleFonts.poppins(fontSize: 10.sp, color: AppColors.textTertiary),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );
@@ -505,12 +517,21 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
 
   Widget _statItem(String label, int count, Color color) {
     return Expanded(
-      child: Column(
-        children: [
-          Text('$count', style: GoogleFonts.poppins(fontSize: 20.sp, fontWeight: FontWeight.w700, color: color)),
-          SizedBox(height: 4.h),
-          Text(label, style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textSecondary)),
-        ],
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6.w),
+        child: Column(
+          children: [
+            Text('$count', style: GoogleFonts.poppins(fontSize: 20.sp, fontWeight: FontWeight.w700, color: color)),
+            SizedBox(height: 4.h),
+            Text(
+              label,
+              style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -815,20 +836,23 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      builder: (sheetContext) {
         return Container(
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
           ),
-          padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, MediaQuery.of(context).padding.bottom + 20.h),
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.8,
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.8,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.all(20.r),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               // Bottom sheet drag handle
               Center(
                 child: Container(
@@ -883,7 +907,7 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
                   ),
                   IconButton(
                     icon: Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 22.sp),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => Navigator.pop(sheetContext),
                   ),
                 ],
               ),
@@ -921,30 +945,35 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
               ),
               SizedBox(height: 10.h),
 
-              Expanded(
-                child: takenLeaves.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.calendar_today_outlined, size: 48.sp, color: Colors.grey[300]),
-                            SizedBox(height: 12.h),
-                            Text(
-                              'No leaves taken in $_leaveFilterYear',
-                              style: GoogleFonts.poppins(
-                                fontSize: 13.sp,
-                                color: AppColors.textSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+              if (takenLeaves.isEmpty)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24.h),
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.calendar_today_outlined, size: 48.sp, color: Colors.grey[300]),
+                        SizedBox(height: 12.h),
+                        Text(
+                          'No leaves taken in $_leaveFilterYear',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13.sp,
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      )
-                    : ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.zero,
-                        itemCount: takenLeaves.length,
-                        itemBuilder: (context, index) {
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    itemCount: takenLeaves.length,
+                    itemBuilder: (itemContext, index) {
                           final req = takenLeaves[index];
                           final isMultiDay = req.fromDate != req.toDate;
                           return Container(
@@ -1056,8 +1085,10 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
                           );
                         },
                       ),
-              ),
-            ],
+                ),
+              ],
+            ),
+            ),
           ),
         );
       },

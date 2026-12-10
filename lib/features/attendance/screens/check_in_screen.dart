@@ -63,7 +63,9 @@ class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
       final controller = _cameraController;
       _cameraController = null;
       if (mounted) {
@@ -75,16 +77,28 @@ class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserv
       }
       controller?.dispose();
     } else if (state == AppLifecycleState.resumed && mounted) {
-      _reinitializeCameraOnResume();
+      _handleAppResumed();
     }
   }
 
-  Future<void> _reinitializeCameraOnResume() async {
-    if (_cameraController != null || _isCameraInitializing) return;
+  Future<void> _handleAppResumed() async {
     final status = await _permissionService.ensureLocationPermission();
     if (!mounted) return;
-    if (status == AppPermissionStatus.granted && _cameraController == null && !_isCameraInitializing) {
-      await _initializeCamera();
+    if (status == AppPermissionStatus.granted) {
+      if (_cameraController == null && !_isCameraInitializing) {
+        await _initializeCamera();
+        if (!mounted) return;
+      }
+      if (_isLocationError || _latitude == null || _latitude == 0.0) {
+        await _fetchGPSCoordinates();
+      }
+    } else {
+      setState(() {
+        _isLocationError = true;
+        _locationStatus = status == AppPermissionStatus.serviceDisabled
+            ? 'Location services (GPS) are disabled.'
+            : 'Location permission is required.';
+      });
     }
   }
 
@@ -714,11 +728,12 @@ class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserv
     if (_cameraErrorMessage != null) {
       return Container(
         color: const Color(0xFF121826),
-        padding: EdgeInsets.symmetric(horizontal: 24.w),
+        padding: EdgeInsets.fromLTRB(24.w, 84.h, 24.w, 240.h),
         child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
               Container(
                 padding: EdgeInsets.all(16.r),
                 decoration: BoxDecoration(
@@ -774,7 +789,8 @@ class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserv
                   ),
                 ],
               ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -804,13 +820,15 @@ class _CheckInScreenState extends State<CheckInScreen> with WidgetsBindingObserv
       return Container(color: Colors.black);
     }
 
-    return SizedBox.expand(
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: previewSize.height,
-          height: previewSize.width,
-          child: CameraPreview(_cameraController!),
+    return ClipRect(
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: previewSize.shortestSide,
+            height: previewSize.longestSide,
+            child: CameraPreview(_cameraController!),
+          ),
         ),
       ),
     );

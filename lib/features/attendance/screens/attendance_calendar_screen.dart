@@ -195,18 +195,21 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
                 onPressed: () => Navigator.pop(context),
               )
             : null,
-        actions: [_buildMonthSelector()],
       ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          children: [
-            _buildLegend(),
-            _buildCalendar(attendanceProv, leaveProv),
-            _buildSummaryCards(attendanceProv, leaveProv),
-            _buildSelectedDateInfo(attendanceProv, leaveProv),
-            SizedBox(height: 20.h),
-          ],
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            children: [
+              _buildMonthSelector(),
+              _buildLegend(),
+              _buildCalendar(attendanceProv, leaveProv),
+              _buildSummaryCards(attendanceProv, leaveProv),
+              _buildSelectedDateInfo(attendanceProv, leaveProv),
+              SizedBox(height: 20.h),
+            ],
+          ),
         ),
       ),
     );
@@ -214,9 +217,15 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
 
   Widget _buildMonthSelector() {
     return Container(
-      margin: EdgeInsets.only(right: 8.w),
+      margin: EdgeInsets.fromLTRB(12.r, 12.r, 12.r, 0),
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
             icon: Icon(Icons.chevron_left, color: AppColors.primary),
@@ -265,7 +274,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 8.w, height: 8.h,
+                width: 8.r, height: 8.r,
                 decoration: BoxDecoration(color: item['color'] as Color, shape: BoxShape.circle),
               ),
               SizedBox(width: 3.w),
@@ -297,7 +306,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         calendarFormat: CalendarFormat.month,
         startingDayOfWeek: StartingDayOfWeek.sunday,
         daysOfWeekHeight: 28.h,
-        rowHeight: 48.h,
+        rowHeight: 54.h,
         selectedDayPredicate: (day) {
           return isSameDay(_selectedDate, day);
         },
@@ -400,8 +409,8 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: 30.w,
-                    height: 30.h,
+                    width: 30.r,
+                    height: 30.r,
                     decoration: BoxDecoration(
                       color: cellBgColor,
                       shape: BoxShape.circle,

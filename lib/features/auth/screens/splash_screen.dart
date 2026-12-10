@@ -108,8 +108,8 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     children: [
                       Container(
-                        width: 105.w,
-                        height: 105.h,
+                        width: 105.r,
+                        height: 105.r,
                         padding: EdgeInsets.all(14.r),
                         decoration: BoxDecoration(
                           color: Colors.white,
@@ -186,8 +186,8 @@ class _SplashScreenState extends State<SplashScreen>
       builder: (_, __) {
         final offset = ((_controller.value + index * 0.2) % 1.0);
         return Container(
-          width: 8.w,
-          height: 8.h,
+          width: 8.r,
+          height: 8.r,
           margin: EdgeInsets.symmetric(horizontal: 4.w),
           decoration: BoxDecoration(
             color: Colors.white.withOpacity(0.3 + offset * 0.7),
