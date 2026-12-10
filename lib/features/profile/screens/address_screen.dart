@@ -10,6 +10,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/helpers.dart';
+import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'edit_address_screen.dart';
 
@@ -80,7 +82,7 @@ class _AddressScreenState extends State<AddressScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
+      appBar: AdaptiveAppBar(
         title: Text(
           'Address Details',
           style: GoogleFonts.poppins(
@@ -90,11 +92,7 @@ class _AddressScreenState extends State<AddressScreen> {
           ),
         ),
         backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary, size: 20.sp),
-          onPressed: () => Navigator.pop(context),
-        ),
+        foregroundColor: AppColors.primary,
         actions: [
           Padding(
             padding: EdgeInsets.only(right: 14.w),
@@ -198,103 +196,12 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   void _showContactAdminDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
-        elevation: 0,
-        backgroundColor: Colors.white,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 24.h),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60.r,
-                height: 60.r,
-                decoration: const BoxDecoration(
-                  color: AppColors.primarySurface,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: AppColors.primary,
-                  size: 32.sp,
-                ),
-              ),
-              SizedBox(height: 16.h),
-              Text(
-                'Contact Administrator',
-                style: GoogleFonts.poppins(
-                  fontSize: 17.sp,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 10.h),
-              Text(
-                'Address details are part of your official service records and can only be updated by the administration.',
-                style: GoogleFonts.poppins(
-                  fontSize: 12.5.sp,
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 16.h),
-              Container(
-                padding: EdgeInsets.all(12.r),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySurface,
-                  borderRadius: BorderRadius.circular(12.r),
-                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 18.sp),
-                    SizedBox(width: 8.w),
-                    Expanded(
-                      child: Text(
-                        'Please contact your HR Department or System Administrator with valid address proof to update your records.',
-                        style: GoogleFonts.poppins(
-                          fontSize: 11.sp,
-                          color: AppColors.textPrimary,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 20.h),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.symmetric(vertical: 12.h),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    'Understood',
-                    style: GoogleFonts.poppins(
-                      fontSize: 13.5.sp,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    AppHelpers.showAdaptiveDialog(
+      context,
+      title: 'Contact Administrator',
+      message:
+          'Address details are part of your official service records and can only be updated by the administration.\n\nPlease contact your HR Department or System Administrator with valid address proof to update your records.',
+      confirmText: 'Understood',
     );
   }
 

@@ -14,6 +14,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_dimensions.dart';
 import '../../../core/services/api_service.dart';
+import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/payslip_model.dart';
 
@@ -218,36 +219,30 @@ class _PayslipScreenState extends State<PayslipScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        toolbarHeight: 68.h,
-        title: Padding(
-          padding: EdgeInsets.only(bottom: 6.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'Pay Slip',
-                style: GoogleFonts.poppins(
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+      appBar: AdaptiveAppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pay Slip',
+              style: GoogleFonts.poppins(
+                fontSize: 17.sp,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
               ),
-              SizedBox(height: 2.h),
-              Text(
-                'Assam Industrial Development Corporation',
-                style: GoogleFonts.poppins(
-                  fontSize: 10.5.sp,
-                  color: Colors.white70,
-                ),
+            ),
+            Text(
+              'Assam Industrial Development Corporation',
+              style: GoogleFonts.poppins(
+                fontSize: 10.sp,
+                color: Colors.white70,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         backgroundColor: AppColors.primary,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
@@ -272,7 +267,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 SizedBox(
                   height: 280.h,
                   child: const Center(
-                    child: CircularProgressIndicator(),
+                    child: CircularProgressIndicator.adaptive(),
                   ),
                 ),
               ] else if (_errorMessage != null) ...[

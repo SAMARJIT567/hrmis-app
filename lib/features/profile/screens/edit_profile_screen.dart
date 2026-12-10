@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/services/api_service.dart';
+import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
 
@@ -58,7 +59,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
+      appBar: AdaptiveAppBar(
         title: Text(
           'Profile Details',
           style: GoogleFonts.poppins(
@@ -68,11 +69,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         ),
         backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary, size: 20.sp),
-          onPressed: () => Navigator.pop(context),
-        ),
+        foregroundColor: AppColors.primary,
       ),
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),

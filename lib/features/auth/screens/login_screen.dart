@@ -12,6 +12,7 @@ import 'dart:ui';
 import '../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/utils/helpers.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 
@@ -57,6 +58,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _handleLogin() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    AppHelpers.hapticLight();
 
     final auth = context.read<AuthProvider>();
     final success = await auth.login(
@@ -121,8 +123,8 @@ class _LoginScreenState extends State<LoginScreen>
                             SizedBox(
                               width: 56.w,
                               height: 56.h,
-                              child: const CircularProgressIndicator(
-                                color: AppColors.primary,
+                              child: const CircularProgressIndicator.adaptive(
+                                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                                 strokeWidth: 3.5,
                               ),
                             ),

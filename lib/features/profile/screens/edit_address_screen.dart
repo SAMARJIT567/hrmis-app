@@ -5,6 +5,8 @@
 // Updates backend database & syncs with app in real-time.
 // ============================================================
 
+import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 
 class EditAddressScreen extends StatefulWidget {
@@ -158,10 +161,14 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     };
 
     final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.updateAddress(payload);
+    bool success = false;
+    try {
+      success = await authProvider.updateAddress(payload);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
 
     if (!mounted) return;
-    setState(() => _isSubmitting = false);
 
     if (success) {
       AppHelpers.showSuccess(context, 'Address updated successfully!');
@@ -175,7 +182,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
+      appBar: AdaptiveAppBar(
         title: Text(
           'Edit Address',
           style: GoogleFonts.poppins(
@@ -185,11 +192,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
           ),
         ),
         backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary, size: 20.sp),
-          onPressed: () => Navigator.pop(context),
-        ),
+        foregroundColor: AppColors.primary,
       ),
       bottomNavigationBar: Container(
         padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
@@ -221,10 +224,12 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                   ? SizedBox(
                       width: 20.w,
                       height: 20.h,
-                      child: const CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
+                      child: Platform.isIOS
+                          ? const CupertinoActivityIndicator(color: Colors.white)
+                          : const CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            ),
                     )
                   : Text(
                       'Save Address',

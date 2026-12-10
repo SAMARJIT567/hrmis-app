@@ -4,6 +4,8 @@
 // Leave Screen
 // ============================================================
 
+import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,6 +14,7 @@ import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/permission_service.dart';
 import '../../../core/utils/helpers.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/loading_widget.dart';
@@ -377,76 +380,79 @@ class EmployeeLeaveProvider extends ChangeNotifier {
     _lastErrorMessage = null;
     notifyListeners();
 
-    final days = isHalfDay ? 0.5 : (customDays ?? (toDate.difference(fromDate).inDays + 1).toDouble());
-    final fromDateStr = DateFormat('yyyy-MM-dd').format(fromDate);
-    final toDateStr = DateFormat('yyyy-MM-dd').format(toDate);
+    try {
+      final days = isHalfDay ? 0.5 : (customDays ?? (toDate.difference(fromDate).inDays + 1).toDouble());
+      final fromDateStr = DateFormat('yyyy-MM-dd').format(fromDate);
+      final toDateStr = DateFormat('yyyy-MM-dd').format(toDate);
 
-    final bool success = await globalProvider.applyLeave(
-      leaveType: leaveType,
-      fromDate: fromDateStr,
-      toDate: toDateStr,
-      reason: reason,
-      days: days,
-      isHalfDay: isHalfDay ? 'yes' : 'no',
-      halfDayDate: isHalfDay ? fromDateStr : null,
-      halfDayType: isHalfDay
-          ? ((halfDaySession?.toLowerCase().contains('forenoon') == true ||
-                  halfDaySession?.toLowerCase().contains('first') == true)
-              ? 'first_half'
-              : 'second_half')
-          : null,
-      filePath: filePath,
-      fileName: fileName,
-    );
-
-    if (success) {
-      // Resolve title for instant UI feedback in Leave History
-      String resolvedTitle = leaveTypeTitle ?? leaveType;
-      if (resolvedTitle.isEmpty || resolvedTitle == leaveType) {
-        final matched = _globalPolicies.firstWhere(
-          (p) => p.id == leaveType || p.title.toLowerCase() == leaveType.toLowerCase(),
-          orElse: () => LeavePolicy(id: leaveType, title: leaveType == '14' ? 'Tour' : leaveType, description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
-        );
-        if (matched.title.isNotEmpty) resolvedTitle = matched.title;
-      }
-
-      final newReq = EmployeeLeaveRequest(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        leaveType: resolvedTitle,
+      final bool success = await globalProvider.applyLeave(
+        leaveType: leaveType,
         fromDate: fromDateStr,
         toDate: toDateStr,
-        days: days,
         reason: reason,
-        status: 'pending',
-        appliedOn: DateFormat('dd-MM-yyyy').format(DateTime.now()),
-        attachment: fileName ?? filePath?.split(RegExp(r'[\\/]')).last,
+        days: days,
+        isHalfDay: isHalfDay ? 'yes' : 'no',
+        halfDayDate: isHalfDay ? fromDateStr : null,
+        halfDayType: isHalfDay
+            ? ((halfDaySession?.toLowerCase().contains('forenoon') == true ||
+                    halfDaySession?.toLowerCase().contains('first') == true)
+                ? 'first_half'
+                : 'second_half')
+            : null,
+        filePath: filePath,
+        fileName: fileName,
       );
 
-      // Prepend to _requests immediately
-      _requests.removeWhere((r) => r.fromDate == fromDateStr && r.toDate == toDateStr && r.leaveType == resolvedTitle);
-      _requests.insert(0, newReq);
+      if (success) {
+        // Resolve title for instant UI feedback in Leave History
+        String resolvedTitle = leaveTypeTitle ?? leaveType;
+        if (resolvedTitle.isEmpty || resolvedTitle == leaveType) {
+          final matched = _globalPolicies.firstWhere(
+            (p) => p.id == leaveType || p.title.toLowerCase() == leaveType.toLowerCase(),
+            orElse: () => LeavePolicy(id: leaveType, title: leaveType == '14' ? 'Tour' : leaveType, description: '', totalDays: 0, usedDays: 0, iconName: '', colorValue: 0),
+          );
+          if (matched.title.isNotEmpty) resolvedTitle = matched.title;
+        }
 
-      // Cache server verified days
-      globalProvider.cacheServerDays(fromDateStr, toDateStr, leaveType, isHalfDay, days);
-      globalProvider.cacheServerDays(fromDateStr, toDateStr, resolvedTitle, isHalfDay, days);
+        final newReq = EmployeeLeaveRequest(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          leaveType: resolvedTitle,
+          fromDate: fromDateStr,
+          toDate: toDateStr,
+          days: days,
+          reason: reason,
+          status: 'pending',
+          appliedOn: DateFormat('dd-MM-yyyy').format(DateTime.now()),
+          attachment: fileName ?? filePath?.split(RegExp(r'[\\/]')).last,
+        );
 
-      // Sync with global provider
-      syncWithGlobal(globalProvider);
-
-      // Ensure the new request remains at index 0 with verified server days
-      final idx = _requests.indexWhere((r) => r.fromDate == fromDateStr && r.toDate == toDateStr && r.leaveType == resolvedTitle);
-      if (idx == -1) {
+        // Prepend to _requests immediately
+        _requests.removeWhere((r) => r.fromDate == fromDateStr && r.toDate == toDateStr && r.leaveType == resolvedTitle);
         _requests.insert(0, newReq);
+
+        // Cache server verified days
+        globalProvider.cacheServerDays(fromDateStr, toDateStr, leaveType, isHalfDay, days);
+        globalProvider.cacheServerDays(fromDateStr, toDateStr, resolvedTitle, isHalfDay, days);
+
+        // Sync with global provider
+        syncWithGlobal(globalProvider);
+
+        // Ensure the new request remains at index 0 with verified server days
+        final idx = _requests.indexWhere((r) => r.fromDate == fromDateStr && r.toDate == toDateStr && r.leaveType == resolvedTitle);
+        if (idx == -1) {
+          _requests.insert(0, newReq);
+        } else {
+          _requests[idx] = newReq;
+        }
       } else {
-        _requests[idx] = newReq;
+        _lastErrorMessage = globalProvider.lastErrorMessage;
       }
-    } else {
-      _lastErrorMessage = globalProvider.lastErrorMessage;
+
+      return success;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
     }
-    
-    _isSubmitting = false;
-    notifyListeners();
-    return success;
   }
 
   Future<bool> logHolidayDuty({
@@ -458,46 +464,51 @@ class EmployeeLeaveProvider extends ChangeNotifier {
   }) async {
     _isSubmitting = true;
     notifyListeners();
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      await Future.delayed(const Duration(seconds: 1));
 
-    final expiryDate = dutyDate.add(const Duration(days: 30));
-    final newCredit = CompOffCredit(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      employeeId: user?.id ?? '',
-      employeeName: user?.name ?? 'Employee',
-      dutyDate: DateFormat('dd MMM yyyy').format(dutyDate),
-      expiryDate: DateFormat('dd MMM yyyy').format(expiryDate),
-      reason: reason,
-      status: 'pending',
-      attachment: attachment,
-      duration: duration,
-    );
+      final expiryDate = dutyDate.add(const Duration(days: 30));
+      final newCredit = CompOffCredit(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        employeeId: user?.id ?? '',
+        employeeName: user?.name ?? 'Employee',
+        dutyDate: DateFormat('dd MMM yyyy').format(dutyDate),
+        expiryDate: DateFormat('dd MMM yyyy').format(expiryDate),
+        reason: reason,
+        status: 'pending',
+        attachment: attachment,
+        duration: duration,
+      );
 
-    await globalProvider.addCompOffReport(newCredit);
-    
-    _isSubmitting = false;
-    notifyListeners();
-    return true;
+      await globalProvider.addCompOffReport(newCredit);
+      return true;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
   }
 
   Future<bool> submitJoiningReport({required String requestId, required String fitnessCertificate, required DateTime joiningDate}) async {
     _isSubmitting = true;
     notifyListeners();
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      await Future.delayed(const Duration(seconds: 1));
 
-    // Closing locally is just for UI feedback
-    final index = _requests.indexWhere((r) => r.id == requestId);
-    if (index != -1) {
-      _requests[index] = _requests[index].copyWith(
-        status: 'closed',
-        fitnessCertificate: fitnessCertificate,
-        joiningDate: DateFormat('dd MMM yyyy').format(joiningDate),
-      );
+      // Closing locally is just for UI feedback
+      final index = _requests.indexWhere((r) => r.id == requestId);
+      if (index != -1) {
+        _requests[index] = _requests[index].copyWith(
+          status: 'closed',
+          fitnessCertificate: fitnessCertificate,
+          joiningDate: DateFormat('dd MMM yyyy').format(joiningDate),
+        );
+      }
+
+      return true;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
     }
-
-    _isSubmitting = false;
-    notifyListeners();
-    return true;
   }
 }
 
@@ -2196,7 +2207,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
               style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
             ),
             SizedBox(height: 18.h),
-            if (provider.isLoading) const Center(child: CircularProgressIndicator())
+            if (provider.isLoading) const Center(child: CircularProgressIndicator.adaptive())
             else Form(
               key: _formKey,
               child: Column(
@@ -2320,7 +2331,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
   );
   Widget _buildMiscarriageToggle() => Padding(padding: EdgeInsets.only(top: 12.h), child: Row(children: [Checkbox(value: _isMiscarriage, activeColor: AppColors.secondary, onChanged: (v) => setState(() { _isMiscarriage = v ?? false; _toDate = _fromDate.add(Duration(days: _isMiscarriage ? 44 : 179)); })), SizedBox(width: 8.w), Text('Case of Miscarriage/Abortion (Max 45 Days)', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w500))]));
 
-  Widget _buildDeliveryDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: 14.h), Text('Date of Delivery', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 6.h), GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _deliveryDate ?? DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 200)), lastDate: DateTime.now().add(const Duration(days: 30))); if (p != null) setState(() { _deliveryDate = p; _fromDate = p; _toDate = p.add(const Duration(days: 14)); _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.event_available_rounded, size: 18.sp, color: AppColors.accent), SizedBox(width: 12.w), Text(_deliveryDate == null ? 'Select Delivery Date' : DateFormat('dd MMM yyyy').format(_deliveryDate!), style: GoogleFonts.poppins(fontSize: 13.sp))])) )]);
+  Widget _buildDeliveryDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: 14.h), Text('Date of Delivery', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 6.h), GestureDetector(onTap: () async { final p = await AppHelpers.showAdaptiveDatePicker(context, initialDate: _deliveryDate ?? DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 200)), lastDate: DateTime.now().add(const Duration(days: 30))); if (!mounted) return; if (p != null) setState(() { _deliveryDate = p; _fromDate = p; _toDate = p.add(const Duration(days: 14)); _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.event_available_rounded, size: 18.sp, color: AppColors.accent), SizedBox(width: 12.w), Text(_deliveryDate == null ? 'Select Delivery Date' : DateFormat('dd MMM yyyy').format(_deliveryDate!), style: GoogleFonts.poppins(fontSize: 13.sp))])) )]);
 
   bool _canBackdateCurrentLeave() {
     final globalLeaveProvider = Provider.of<LeaveProvider>(context, listen: false);
@@ -2376,12 +2387,13 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
           if (!canBackdate && initDate.isBefore(today)) {
             initDate = today;
           }
-          final p = await showDatePicker(
-            context: context,
+          final p = await AppHelpers.showAdaptiveDatePicker(
+            context,
             initialDate: initDate,
             firstDate: earliestDate,
             lastDate: DateTime.now().add(const Duration(days: 365)),
           );
+          if (!mounted) return;
           if (p != null) {
             setState(() {
               _fromDate = p;
@@ -2428,12 +2440,13 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
         SizedBox(height: 12.h),
         GestureDetector(
           onTap: () async {
-            final p = await showDatePicker(
-              context: context,
+            final p = await AppHelpers.showAdaptiveDatePicker(
+              context,
               initialDate: _toDate.isBefore(_fromDate) ? _fromDate : _toDate,
               firstDate: _fromDate,
               lastDate: DateTime.now().add(const Duration(days: 365)),
             );
+            if (!mounted) return;
             if (p != null) {
               setState(() {
                 _toDate = p;
@@ -2495,15 +2508,29 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
           SizedBox(height: 6.h),
           GestureDetector(
             onTap: () async {
-              final r = await FilePicker.platform.pickFiles(
-                type: FileType.custom,
-                allowedExtensions: ['pdf', 'jpg', 'png', 'jpeg'],
-              );
-              if (r != null) {
-                setState(() {
-                  _uploadedFileName = r.files.first.name;
-                  _uploadedFilePath = r.files.first.path;
-                });
+              try {
+                final r = await FilePicker.platform.pickFiles(
+                  type: FileType.custom,
+                  allowedExtensions: ['pdf', 'jpg', 'png', 'jpeg'],
+                );
+                if (!mounted) return;
+                if (r != null) {
+                  setState(() {
+                    _uploadedFileName = r.files.first.name;
+                    _uploadedFilePath = r.files.first.path;
+                  });
+                }
+              } catch (e) {
+                if (!mounted) return;
+                if (PermissionService().isPermissionDeniedError(e)) {
+                  AppHelpers.showPermissionDeniedDialog(
+                    context,
+                    title: 'Storage Permission Required',
+                    message: PermissionService().classifyMediaException(e),
+                  );
+                } else {
+                  AppHelpers.showError(context, 'Unable to pick file: $e');
+                }
               }
             },
             child: Container(
@@ -2587,7 +2614,10 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
               SizedBox(
                 width: 14.w,
                 height: 14.w,
-                child: CircularProgressIndicator(strokeWidth: 2, color: themeColor),
+                child: CircularProgressIndicator.adaptive(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(themeColor),
+                ),
               ),
               SizedBox(width: 10.w),
               Text(
@@ -3060,7 +3090,15 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
           } 
         }, 
         style: ElevatedButton.styleFrom(backgroundColor: submitColor, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), 
-        child: (provider.isSubmitting || _isLoadingApiDays) ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text(widget.isTour ? 'Submit Tour Application' : 'Submit Details', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)),
+        child: (provider.isSubmitting || _isLoadingApiDays)
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: Platform.isIOS
+                    ? const CupertinoActivityIndicator(color: Colors.white)
+                    : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+              )
+            : Text(widget.isTour ? 'Submit Tour Application' : 'Submit Details', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)),
       ),
     );
   }
@@ -3106,9 +3144,9 @@ class _JoiningReportSheetState extends State<JoiningReportSheet> {
     );
   }
 
-  Widget _buildDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Actual Joining Date', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _joiningDate, firstDate: DateFormat('dd MMM yyyy').parse(widget.request.toDate), lastDate: DateTime.now().add(const Duration(days: 7))); if (p != null) setState(() => _joiningDate = p); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text(DateFormat('dd MMMM yyyy').format(_joiningDate), style: GoogleFonts.poppins(fontSize: 14.sp))])) )]);
-  Widget _buildFilePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Fitness Certificate', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'png']); if (r != null) setState(() => _fitnessFileName = r.files.first.name); }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _fitnessFileName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_fitnessFileName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _fitnessFileName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_fitnessFileName ?? 'Upload Certificate', style: GoogleFonts.poppins(fontSize: 13.sp, color: _fitnessFileName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])) )]);
-  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_fitnessFileName == null) { AppHelpers.showError(context, 'Upload certificate first'); return; } setState(() => _isSubmitting = true); if (await p.submitJoiningReport(requestId: widget.request.id, fitnessCertificate: _fitnessFileName!, joiningDate: _joiningDate)) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Leave Closed!'); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? const CircularProgressIndicator(color: Colors.white) : Text('Submit Joining Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
+  Widget _buildDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Actual Joining Date', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { final p = await AppHelpers.showAdaptiveDatePicker(context, initialDate: _joiningDate, firstDate: DateFormat('dd MMM yyyy').parse(widget.request.toDate), lastDate: DateTime.now().add(const Duration(days: 7))); if (!mounted) return; if (p != null) setState(() => _joiningDate = p); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text(DateFormat('dd MMMM yyyy').format(_joiningDate), style: GoogleFonts.poppins(fontSize: 14.sp))])) )]);
+  Widget _buildFilePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Fitness Certificate', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { try { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'png']); if (!mounted) return; if (r != null) setState(() => _fitnessFileName = r.files.first.name); } catch (e) { if (!mounted) return; if (PermissionService().isPermissionDeniedError(e)) { AppHelpers.showPermissionDeniedDialog(context, title: 'Storage Permission Required', message: PermissionService().classifyMediaException(e)); } else { AppHelpers.showError(context, 'Unable to pick file: $e'); } } }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _fitnessFileName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_fitnessFileName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _fitnessFileName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_fitnessFileName ?? 'Upload Certificate', style: GoogleFonts.poppins(fontSize: 13.sp, color: _fitnessFileName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])) )]);
+  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_fitnessFileName == null) { AppHelpers.showError(context, 'Upload certificate first'); return; } setState(() => _isSubmitting = true); try { final ok = await p.submitJoiningReport(requestId: widget.request.id, fitnessCertificate: _fitnessFileName!, joiningDate: _joiningDate); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Leave Closed!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? (Platform.isIOS ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Joining Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
 }
 
 class LogHolidayDutySheet extends StatefulWidget {
@@ -3154,7 +3192,7 @@ class _LogHolidayDutySheetState extends State<LogHolidayDutySheet> {
     );
   }
 
-  Widget _buildDatePicker() => GestureDetector(onTap: () async { final p = await showDatePicker(context: context, initialDate: _dutyDate, firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime.now()); if (p != null) setState(() => _dutyDate = p); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_month_rounded, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text('Date of Duty: ${DateFormat('dd MMM yyyy').format(_dutyDate)}', style: GoogleFonts.poppins(fontSize: 13.sp))])));
+  Widget _buildDatePicker() => GestureDetector(onTap: () async { final p = await AppHelpers.showAdaptiveDatePicker(context, initialDate: _dutyDate, firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime.now()); if (!mounted) return; if (p != null) setState(() => _dutyDate = p); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_month_rounded, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text('Date of Duty: ${DateFormat('dd MMM yyyy').format(_dutyDate)}', style: GoogleFonts.poppins(fontSize: 13.sp))])));
 
   Widget _buildDurationPicker() {
     return Column(
@@ -3198,8 +3236,8 @@ class _LogHolidayDutySheetState extends State<LogHolidayDutySheet> {
   }
 
   Widget _buildReasonField() => TextFormField(controller: _reasonController, maxLines: 2, decoration: InputDecoration(hintText: 'Duty details...', filled: true, fillColor: AppColors.surfaceVariant, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: const BorderSide(color: AppColors.border)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.primary))));
-  Widget _buildFilePicker() => GestureDetector(onTap: () async { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']); if (r != null) setState(() => _attachmentName = r.files.first.name); }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _attachmentName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_attachmentName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _attachmentName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_attachmentName ?? 'Attach Written Order (PDF)', style: GoogleFonts.poppins(fontSize: 13.sp, color: _attachmentName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])));
-  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_attachmentName == null || _reasonController.text.isEmpty) { AppHelpers.showError(context, 'Missing details'); return; } setState(() => _isSubmitting = true); final durationStr = '${_selectedHours}h ${_selectedMinutes}m'; final globalProvider = Provider.of<LeaveProvider>(context, listen: false); if (await p.logHolidayDuty(dutyDate: _dutyDate, reason: _reasonController.text.trim(), attachment: _attachmentName!, duration: durationStr, globalProvider: globalProvider)) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Duty Logged!'); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? const CircularProgressIndicator(color: Colors.white) : Text('Submit Duty Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
+  Widget _buildFilePicker() => GestureDetector(onTap: () async { try { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']); if (!mounted) return; if (r != null) setState(() => _attachmentName = r.files.first.name); } catch (e) { if (!mounted) return; if (PermissionService().isPermissionDeniedError(e)) { AppHelpers.showPermissionDeniedDialog(context, title: 'Storage Permission Required', message: PermissionService().classifyMediaException(e)); } else { AppHelpers.showError(context, 'Unable to pick file: $e'); } } }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _attachmentName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_attachmentName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _attachmentName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_attachmentName ?? 'Attach Written Order (PDF)', style: GoogleFonts.poppins(fontSize: 13.sp, color: _attachmentName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])));
+  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_attachmentName == null || _reasonController.text.isEmpty) { AppHelpers.showError(context, 'Missing details'); return; } setState(() => _isSubmitting = true); try { final durationStr = '${_selectedHours}h ${_selectedMinutes}m'; final globalProvider = Provider.of<LeaveProvider>(context, listen: false); final ok = await p.logHolidayDuty(dutyDate: _dutyDate, reason: _reasonController.text.trim(), attachment: _attachmentName!, duration: durationStr, globalProvider: globalProvider); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Duty Logged!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? (Platform.isIOS ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Duty Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
 }
 
 class _EmployeeLeaveDetailsSheet extends StatelessWidget {
