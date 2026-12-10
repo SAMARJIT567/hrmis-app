@@ -299,6 +299,8 @@ class AppHelpers {
         return Icons.heart_broken_rounded;
       case 'history_edu_rounded':
         return Icons.history_edu_rounded;
+      case 'flight_takeoff_rounded':
+        return Icons.flight_takeoff_rounded;
       default:
         return Icons.help_outline;
     }
