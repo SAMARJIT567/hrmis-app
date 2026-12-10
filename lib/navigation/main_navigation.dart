@@ -29,6 +29,7 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   late final List<Widget> _screens;
   late final List<_NavItem> _navItems;
+  bool _isRedirectingToLogin = false;
 
   @override
   void initState() {
@@ -70,8 +71,10 @@ class _MainNavigationState extends State<MainNavigation> {
     final auth = context.watch<AuthProvider>();
     final navProv = context.watch<NavigationProvider>();
 
-    if (!auth.isLoggedIn) {
+    if (!auth.isLoggedIn && !_isRedirectingToLogin) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isRedirectingToLogin) return;
+        _isRedirectingToLogin = true;
         Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
       });
     }
@@ -80,6 +83,7 @@ class _MainNavigationState extends State<MainNavigation> {
     if (currentIndex >= _navItems.length) {
       currentIndex = 0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         navProv.setIndex(0);
       });
     }

@@ -474,11 +474,14 @@ class AppHelpers {
     required DateTime firstDate,
     required DateTime lastDate,
   }) async {
-    DateTime clampedInitial = initialDate;
-    if (clampedInitial.isBefore(firstDate)) {
-      clampedInitial = firstDate;
-    } else if (clampedInitial.isAfter(lastDate)) {
-      clampedInitial = lastDate;
+    final safeFirstDate = DateTime(firstDate.year, firstDate.month, firstDate.day);
+    final normLast = DateTime(lastDate.year, lastDate.month, lastDate.day);
+    final safeLastDate = safeFirstDate.isAfter(normLast) ? safeFirstDate : normLast;
+    DateTime clampedInitial = DateTime(initialDate.year, initialDate.month, initialDate.day);
+    if (clampedInitial.isBefore(safeFirstDate)) {
+      clampedInitial = safeFirstDate;
+    } else if (clampedInitial.isAfter(safeLastDate)) {
+      clampedInitial = safeLastDate;
     }
 
     if (!kIsWeb && Platform.isIOS) {
@@ -487,7 +490,7 @@ class AppHelpers {
         context: context,
         builder: (ctx) => Container(
           height: 300,
-          color: CupertinoColors.systemBackground.resolveFrom(ctx),
+          color: Colors.white,
           child: SafeArea(
             top: false,
             child: Column(
@@ -512,8 +515,8 @@ class AppHelpers {
                   child: CupertinoDatePicker(
                     mode: CupertinoDatePickerMode.date,
                     initialDateTime: clampedInitial,
-                    minimumDate: firstDate,
-                    maximumDate: lastDate,
+                    minimumDate: safeFirstDate,
+                    maximumDate: safeLastDate,
                     onDateTimeChanged: (date) => selectedDate = date,
                   ),
                 ),
@@ -527,8 +530,8 @@ class AppHelpers {
     return await showDatePicker(
       context: context,
       initialDate: clampedInitial,
-      firstDate: firstDate,
-      lastDate: lastDate,
+      firstDate: safeFirstDate,
+      lastDate: safeLastDate,
     );
   }
 
