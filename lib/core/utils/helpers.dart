@@ -4,10 +4,16 @@
 // Utility functions and helpers used across the app.
 // ============================================================
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:intl/intl.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
+import '../services/permission_service.dart';
 
 class AppHelpers {
   AppHelpers._();
@@ -134,6 +140,28 @@ class AppHelpers {
     String title = 'System Notice',
     String message = 'A required server configuration or database record is missing. Please contact your system administrator for assistance.',
   }) {
+    if (!kIsWeb && Platform.isIOS) {
+      showCupertinoDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: Text(title),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(message),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -275,4 +303,237 @@ class AppHelpers {
         return Icons.help_outline;
     }
   }
+
+  // ─── Adaptive Dialogs & Pickers ───────────────────────────────
+  static Future<void> showAdaptiveDialog(
+    BuildContext context, {
+    required String title,
+    required String message,
+    String confirmText = 'OK',
+    String? cancelText,
+    VoidCallback? onConfirm,
+    bool isDestructive = false,
+    bool barrierDismissible = true,
+  }) async {
+    if (!kIsWeb && Platform.isIOS) {
+      await showCupertinoDialog<void>(
+        context: context,
+        barrierDismissible: barrierDismissible,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: Text(title),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(message),
+          ),
+          actions: [
+            if (cancelText != null)
+              CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(cancelText),
+              ),
+            CupertinoDialogAction(
+              isDestructiveAction: isDestructive,
+              isDefaultAction: !isDestructive,
+              onPressed: () {
+                Navigator.pop(ctx);
+                onConfirm?.call();
+              },
+              child: Text(confirmText),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          if (cancelText != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(cancelText),
+            ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              onConfirm?.call();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  isDestructive ? AppColors.error : AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: Text(confirmText),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Future<bool> showAdaptiveConfirmDialog(
+    BuildContext context, {
+    required String title,
+    required String message,
+    String confirmText = 'Confirm',
+    String cancelText = 'Cancel',
+    bool isDestructive = false,
+  }) async {
+    if (!kIsWeb && Platform.isIOS) {
+      final result = await showCupertinoDialog<bool>(
+        context: context,
+        barrierDismissible: true,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: Text(title),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(message),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(cancelText),
+            ),
+            CupertinoDialogAction(
+              isDestructiveAction: isDestructive,
+              isDefaultAction: !isDestructive,
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(confirmText),
+            ),
+          ],
+        ),
+      );
+      return result ?? false;
+    }
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(cancelText),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  isDestructive ? AppColors.error : AppColors.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: Text(confirmText),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  static Future<void> showPermissionDeniedDialog(
+    BuildContext context, {
+    required String title,
+    required String message,
+    bool openLocationSettings = false,
+  }) {
+    return showAdaptiveDialog(
+      context,
+      title: title,
+      message: message,
+      confirmText: 'Open Settings',
+      cancelText: 'Cancel',
+      onConfirm: () {
+        if (openLocationSettings) {
+          PermissionService().openLocationSettings();
+        } else {
+          PermissionService().openAppSettings();
+        }
+      },
+    );
+  }
+
+  static Future<DateTime?> showAdaptiveDatePicker(
+    BuildContext context, {
+    required DateTime initialDate,
+    required DateTime firstDate,
+    required DateTime lastDate,
+  }) async {
+    DateTime clampedInitial = initialDate;
+    if (clampedInitial.isBefore(firstDate)) {
+      clampedInitial = firstDate;
+    } else if (clampedInitial.isAfter(lastDate)) {
+      clampedInitial = lastDate;
+    }
+
+    if (!kIsWeb && Platform.isIOS) {
+      DateTime selectedDate = clampedInitial;
+      return await showCupertinoModalPopup<DateTime>(
+        context: context,
+        builder: (ctx) => Container(
+          height: 300,
+          color: CupertinoColors.systemBackground.resolveFrom(ctx),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    CupertinoButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel'),
+                    ),
+                    CupertinoButton(
+                      onPressed: () => Navigator.pop(ctx, selectedDate),
+                      child: const Text(
+                        'Done',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: clampedInitial,
+                    minimumDate: firstDate,
+                    maximumDate: lastDate,
+                    onDateTimeChanged: (date) => selectedDate = date,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return await showDatePicker(
+      context: context,
+      initialDate: clampedInitial,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+  }
+
+  // ─── Haptics ──────────────────────────────────────────────────
+  static Future<void> hapticLight() => HapticFeedback.lightImpact();
+
+  static Future<void> hapticSelection() => HapticFeedback.selectionClick();
 }

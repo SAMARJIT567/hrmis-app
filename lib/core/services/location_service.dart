@@ -6,41 +6,52 @@
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'permission_service.dart';
 
 class LocationService {
   static final LocationService _instance = LocationService._internal();
   factory LocationService() => _instance;
   LocationService._internal();
 
+  final PermissionService _permissionService = PermissionService();
+
   Future<bool> checkLocationServices() async {
     return await Geolocator.isLocationServiceEnabled();
   }
 
+  /// Checks location services and permissions sequentially, returning the
+  /// resulting [AppPermissionStatus].
+  Future<AppPermissionStatus> getPermissionStatus() async {
+    return await _permissionService.ensureLocationPermission();
+  }
+
   Future<bool> requestPermission() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return false;
-    }
-    
-    if (permission == LocationPermission.deniedForever) return false;
-    
-    return true;
+    final status = await _permissionService.ensureLocationPermission();
+    return status == AppPermissionStatus.granted;
   }
 
   Future<bool> openAppSettings() async {
-    return await Geolocator.openAppSettings();
+    return await _permissionService.openAppSettings();
   }
 
   Future<bool> openLocationSettings() async {
-    return await Geolocator.openLocationSettings();
+    return await _permissionService.openLocationSettings();
+  }
+
+  Future<Position?> _safeGetLastKnownPosition() async {
+    try {
+      return await Geolocator.getLastKnownPosition();
+    } catch (_) {
+      // getLastKnownPosition is unsupported or can throw on some iOS versions
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> getCurrentLocation() async {
     try {
-      final isServiceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!isServiceEnabled) {
-        final lastPos = await Geolocator.getLastKnownPosition();
+      final status = await _permissionService.ensureLocationPermission();
+      if (status != AppPermissionStatus.granted) {
+        final lastPos = await _safeGetLastKnownPosition();
         if (lastPos != null) {
           return {
             'latitude': lastPos.latitude,
@@ -48,21 +59,11 @@ class LocationService {
             'address': 'Current Location',
           };
         }
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-          final lastPos = await Geolocator.getLastKnownPosition();
-          if (lastPos != null) {
-            return {
-              'latitude': lastPos.latitude,
-              'longitude': lastPos.longitude,
-              'address': 'Current Location',
-            };
-          }
-        }
+        return {
+          'latitude': 0.0,
+          'longitude': 0.0,
+          'address': 'Unknown Location',
+        };
       }
 
       Position? position;
@@ -70,11 +71,11 @@ class LocationService {
         position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
             accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 4),
+            timeLimit: Duration(seconds: 8),
           ),
         );
       } catch (_) {
-        position = await Geolocator.getLastKnownPosition();
+        position = await _safeGetLastKnownPosition();
       }
 
       if (position != null) {
