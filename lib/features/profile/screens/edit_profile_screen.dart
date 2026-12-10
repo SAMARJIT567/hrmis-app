@@ -71,8 +71,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
       ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
         child: Column(
           children: [
@@ -205,6 +207,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             SizedBox(height: 24.h),
           ],
         ),
+        ),
       ),
     );
   }
@@ -213,8 +216,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final avatarUrl = user?.avatarUrl?.trim();
     return Center(
       child: Container(
-        width: 90.w,
-        height: 90.h,
+        width: 90.r,
+        height: 90.r,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: AppColors.primaryGradient,
@@ -256,8 +259,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget _buildAvatarPlaceholder(AuthUser? user) {
     final initials = AppHelpers.getInitials(user?.name ?? 'U');
     return Container(
-      width: 90.w,
-      height: 90.h,
+      width: 90.r,
+      height: 90.r,
       color: Colors.transparent,
       child: Center(
         child: Text(

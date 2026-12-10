@@ -5,6 +5,9 @@
 // Read-only: User can only view, cannot edit
 // ============================================================
 
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -93,49 +96,63 @@ class _AddressScreenState extends State<AddressScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
         actions: [
-          Padding(
-            padding: EdgeInsets.only(right: 14.w),
-            child: Center(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const EditAddressScreen()),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(8.r),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySurface,
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
-                        SizedBox(width: 4.w),
-                        Text(
-                          'Change Address',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11.sp,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
+          if (Platform.isIOS)
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const EditAddressScreen()),
+                );
+              },
+              child: const Icon(CupertinoIcons.pencil_circle, color: AppColors.primary),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.only(right: 14.w),
+              child: Center(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const EditAddressScreen()),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(8.r),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySurface,
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
+                          SizedBox(width: 4.w),
+                          Text(
+                            'Change Address',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.sp,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
-      body: RefreshIndicator(
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
         onRefresh: () => context.read<AuthProvider>().fetchProfile(),
         color: AppColors.primary,
         backgroundColor: Colors.white,
@@ -189,6 +206,7 @@ class _AddressScreenState extends State<AddressScreen> {
               SizedBox(height: 30.h),
             ],
           ),
+        ),
         ),
       ),
     );

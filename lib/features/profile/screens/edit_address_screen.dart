@@ -242,10 +242,16 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
           ),
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
+      body: SafeArea(
+        top: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,6 +336,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                           controller: _presentPinCtrl,
                           isRequired: true,
                           keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
                           hint: '6-digit PIN',
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) return 'PIN required';
@@ -473,6 +480,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                             controller: _permanentPinCtrl,
                             isRequired: true,
                             keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
                             hint: '6-digit PIN',
                             validator: (val) {
                               if (_sameAsPresent) return null;
@@ -489,6 +497,8 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                   ],
                 ),
             ],
+          ),
+        ),
           ),
         ),
       ),
@@ -569,6 +579,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     String? hint,
     bool isRequired = false,
     TextInputType keyboardType = TextInputType.text,
+    TextInputAction? textInputAction,
     String? Function(String?)? validator,
   }) {
     return Padding(
@@ -601,6 +612,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
           TextFormField(
             controller: controller,
             keyboardType: keyboardType,
+            textInputAction: textInputAction,
             style: GoogleFonts.poppins(
               fontSize: 13.sp,
               color: AppColors.textPrimary,

@@ -5,6 +5,8 @@
 // Displays monthly payslip details with Month & Year selectors (2025 onwards)
 // ============================================================
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -220,27 +222,29 @@ class _PayslipScreenState extends State<PayslipScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AdaptiveAppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Pay Slip',
-              style: GoogleFonts.poppins(
-                fontSize: 17.sp,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
+        title: Platform.isIOS
+            ? 'Payslip'
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Pay Slip',
+                    style: GoogleFonts.poppins(
+                      fontSize: 17.sp,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    'Assam Industrial Development Corporation',
+                    style: GoogleFonts.poppins(
+                      fontSize: 10.sp,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Text(
-              'Assam Industrial Development Corporation',
-              style: GoogleFonts.poppins(
-                fontSize: 10.sp,
-                color: Colors.white70,
-              ),
-            ),
-          ],
-        ),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         actions: [
@@ -251,7 +255,9 @@ class _PayslipScreenState extends State<PayslipScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
         onRefresh: _fetchPayslip,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -279,6 +285,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
               ],
             ],
           ),
+        ),
         ),
       ),
     );

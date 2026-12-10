@@ -126,8 +126,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        slivers: [
+      body: SafeArea(
+        top: false,
+        child: CustomScrollView(
+          slivers: [
           SliverToBoxAdapter(
             child: _buildHeader(context, user),
           ),
@@ -200,6 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -245,8 +248,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 Container(
-                  width: 88.w,
-                  height: 88.h,
+                  width: 88.r,
+                  height: 88.r,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: AppColors.primaryGradient,
