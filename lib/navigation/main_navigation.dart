@@ -106,8 +106,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 },
                 activeColor: AppColors.primary,
                 inactiveColor: AppColors.textTertiary,
-                backgroundColor:
-                    CupertinoColors.systemBackground.withValues(alpha: 0.9),
+                backgroundColor: Colors.white.withValues(alpha: 0.94),
                 items: _navItems.map((item) {
                   return BottomNavigationBarItem(
                     icon: Icon(item.cupertinoIcon, size: 22.sp),
