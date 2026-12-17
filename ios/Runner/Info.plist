@@ -24,6 +24,11 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>http</string>
+		<string>https</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -41,6 +46,8 @@
 	<string>AIDC HRMIS requires microphone access when using camera features.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>AIDC HRMIS requires photo library access to upload profile pictures and leave attachment documents.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>AIDC HRMIS requires permission to save documents and payslips to your photo library.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

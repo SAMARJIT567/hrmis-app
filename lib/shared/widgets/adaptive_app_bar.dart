@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -35,14 +36,14 @@ class AdaptiveAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize => Size.fromHeight(
-        Platform.isIOS ? kMinInteractiveDimensionCupertino : kToolbarHeight,
+        (!kIsWeb && Platform.isIOS) ? kMinInteractiveDimensionCupertino : kToolbarHeight,
       );
 
   Widget? _buildTitleWidget() {
     if (title == null) return null;
     if (title is Widget) {
       final widgetTitle = title as Widget;
-      if (Platform.isIOS) {
+      if (!kIsWeb && Platform.isIOS) {
         return DefaultTextStyle(
           style: GoogleFonts.poppins(
             fontSize: 17,
@@ -63,7 +64,7 @@ class AdaptiveAppBar extends StatelessWidget implements PreferredSizeWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: GoogleFonts.poppins(
-        fontSize: Platform.isIOS ? 17 : 18,
+        fontSize: (!kIsWeb && Platform.isIOS) ? 17 : 18,
         fontWeight: FontWeight.w600,
         color: foregroundColor ?? AppColors.textPrimary,
       ),
@@ -93,10 +94,15 @@ class AdaptiveAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final titleWidget = _buildTitleWidget();
 
-    if (Platform.isIOS) {
+    if (!kIsWeb && Platform.isIOS) {
       final navBar = CupertinoNavigationBar(
         middle: titleWidget,
-        leading: leading,
+        leading: leading != null
+            ? Material(
+                type: MaterialType.transparency,
+                child: leading,
+              )
+            : null,
         automaticallyImplyLeading: automaticallyImplyLeading,
         trailing: _buildCupertinoTrailing(context),
         backgroundColor: backgroundColor ?? AppColors.surface.withValues(alpha: 0.9),

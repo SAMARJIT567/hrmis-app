@@ -7,6 +7,7 @@
 
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -224,7 +225,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                   ? SizedBox(
                       width: 20.w,
                       height: 20.h,
-                      child: Platform.isIOS
+                      child: (!kIsWeb && Platform.isIOS)
                           ? const CupertinoActivityIndicator(color: Colors.white)
                           : const CircularProgressIndicator(
                               strokeWidth: 2.2,

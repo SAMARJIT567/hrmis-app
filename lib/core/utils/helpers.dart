@@ -74,7 +74,8 @@ class AppHelpers {
       const Color(0xFF65A30D),
       const Color(0xFFDB2777),
     ];
-    final index = name.codeUnitAt(0) % colors.length;
+    if (name.trim().isEmpty) return AppColors.primary;
+    final index = name.trim().codeUnitAt(0) % colors.length;
     return colors[index];
   }
 

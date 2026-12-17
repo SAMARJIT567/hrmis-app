@@ -5,6 +5,8 @@
 // Auto-navigates based on login state.
 // ============================================================
 
+import 'dart:math' as math;
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,11 +22,21 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
-  late Animation<Offset> _slideAnimation;
+    with TickerProviderStateMixin {
+  late final AnimationController _introController;
+  late final AnimationController _ambientController;
+  late final AnimationController _waveController;
+
+  late final Animation<double> _logoFade;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _titleFade;
+  late final Animation<Offset> _titleSlide;
+  late final Animation<double> _taglineFade;
+  late final Animation<Offset> _taglineSlide;
+  late final Animation<double> _footerFade;
+  late final Animation<Offset> _footerSlide;
+  late final Animation<double> _bgZoom;
+  late final Animation<double> _glowPulse;
 
   @override
   void initState() {
@@ -34,29 +46,86 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _setupAnimations() {
-    _controller = AnimationController(
+    _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 1400),
     );
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat(reverse: true);
+
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+
+    _logoFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+    );
+    _logoScale = Tween<double>(begin: 0.78, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.0, 0.58, curve: Curves.easeOutBack),
+      ),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.7, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.elasticOut),
+    _titleFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.25, 0.70, curve: Curves.easeOut),
     );
-
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.3),
+    _titleSlide = Tween<Offset>(
+      begin: const Offset(0, 0.28),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    ).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.25, 0.70, curve: Curves.easeOutCubic),
+      ),
+    );
 
-    _controller.forward();
+    _taglineFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.42, 0.85, curve: Curves.easeOut),
+    );
+    _taglineSlide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.42, 0.85, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _footerFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.55, 1.0, curve: Curves.easeOut),
+    );
+    _footerSlide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.55, 1.0, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _bgZoom = Tween<double>(begin: 1.0, end: 1.07).animate(
+      CurvedAnimation(parent: _ambientController, curve: Curves.easeInOut),
+    );
+    _glowPulse = Tween<double>(begin: 0.35, end: 0.75).animate(
+      CurvedAnimation(parent: _ambientController, curve: Curves.easeInOut),
+    );
+
+    _introController.forward();
   }
 
-  void _navigate() async {
-    await Future.delayed(const Duration(seconds: 3));
+  Future<void> _navigate() async {
+    await Future.delayed(const Duration(milliseconds: 2600));
     if (!mounted) return;
 
     final auth = context.read<AuthProvider>();
@@ -69,7 +138,9 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _controller.dispose();
+    _introController.dispose();
+    _ambientController.dispose();
+    _waveController.dispose();
     super.dispose();
   }
 
@@ -79,118 +150,234 @@ class _SplashScreenState extends State<SplashScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/images/aidc_building.jpg',
-            fit: BoxFit.cover,
+          // Slow Ken Burns background zoom
+          AnimatedBuilder(
+            animation: _bgZoom,
+            builder: (context, child) {
+              return Transform.scale(
+                scale: _bgZoom.value,
+                child: child,
+              );
+            },
+            child: Image.asset(
+              'assets/images/aidc_building.jpg',
+              fit: BoxFit.cover,
+            ),
           ),
+          // Deep navy-to-royal-blue gradient overlay
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  const Color(0xFF0F172A).withValues(alpha: 0.82),
-                  const Color(0xFF1E3A8A).withValues(alpha: 0.88),
-                  const Color(0xFF0B192C).withValues(alpha: 0.94),
+                  const Color(0xFF091124).withValues(alpha: 0.84),
+                  const Color(0xFF17337A).withValues(alpha: 0.86),
+                  const Color(0xFF071226).withValues(alpha: 0.95),
                 ],
               ),
             ),
           ),
+          // Subtle radial ambient glow behind center emblem
+          AnimatedBuilder(
+            animation: _glowPulse,
+            builder: (context, _) {
+              return IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.15),
+                      radius: 0.85,
+                      colors: [
+                        const Color(0xFF38BDF8)
+                            .withValues(alpha: 0.16 * _glowPulse.value),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
           SafeArea(
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Spacer(),
-              FadeTransition(
-                opacity: _fadeAnimation,
-                child: ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 105.r,
-                        height: 105.r,
-                        padding: EdgeInsets.all(14.r),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(28.r),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 24,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18.r),
-                          child: Image.asset(
-                            'assets/images/aidc_logo.png',
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 24.h),
-                      Text(
-                        AppStrings.appName,
-                        style: GoogleFonts.poppins(
-                          fontSize: 40.sp,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 2.0,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
+                const Spacer(flex: 3),
+                // Glassmorphism Logo Card with animated pulse ring
+                FadeTransition(
+                  opacity: _logoFade,
+                  child: ScaleTransition(
+                    scale: _logoScale,
+                    child: _buildGlassLogoCard(),
+                  ),
+                ),
+                SizedBox(height: 26.h),
+                // Staggered Shimmer Title
+                SlideTransition(
+                  position: _titleSlide,
+                  child: FadeTransition(
+                    opacity: _titleFade,
+                    child: _buildShimmerTitle(),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                // Staggered Tagline
+                SlideTransition(
+                  position: _taglineSlide,
+                  child: FadeTransition(
+                    opacity: _taglineFade,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 28.w),
+                      child: Text(
                         AppStrings.appTagline,
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontSize: 14.sp,
+                          fontSize: 13.5.sp,
                           fontWeight: FontWeight.w400,
-                          color: Colors.white.withOpacity(0.75),
-                          letterSpacing: 0.5,
+                          color: Colors.white.withValues(alpha: 0.78),
+                          letterSpacing: 0.6,
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
+                const Spacer(flex: 3),
+                // Continuous Loading Indicator + Glass Powered By Footer
+                SlideTransition(
+                  position: _footerSlide,
+                  child: FadeTransition(
+                    opacity: _footerFade,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(3, (i) => _buildWaveDot(i)),
+                        ),
+                        SizedBox(height: 22.h),
+                        _buildPoweredBy(),
+                        SizedBox(height: 16.h),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGlassLogoCard() {
+    return AnimatedBuilder(
+      animation: _glowPulse,
+      builder: (context, child) {
+        return Container(
+          padding: EdgeInsets.all(6.r),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(34.r),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.36),
+                const Color(0xFF60A5FA).withValues(alpha: 0.18),
+                Colors.white.withValues(alpha: 0.12),
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF38BDF8)
+                    .withValues(alpha: 0.24 * _glowPulse.value),
+                blurRadius: 28,
+                spreadRadius: 2,
               ),
-              const Spacer(),
-              SlideTransition(
-                position: _slideAnimation,
-                child: FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(3, (i) => _buildDot(i)),
-                      ),
-                      SizedBox(height: 24.h),
-                      _buildPoweredBy(),
-                      SizedBox(height: 16.h),
-                    ],
-                  ),
-                ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 22,
+                offset: const Offset(0, 12),
               ),
             ],
           ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28.r),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(
+                width: 108.r,
+                height: 108.r,
+                padding: EdgeInsets.all(14.r),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.96),
+                  borderRadius: BorderRadius.circular(28.r),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    width: 1.2,
+                  ),
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18.r),
+        child: Image.asset(
+          'assets/images/aidc_logo.png',
+          fit: BoxFit.contain,
         ),
-      ],
-    ),
-  );
+      ),
+    );
   }
 
-  Widget _buildDot(int index) {
+  Widget _buildShimmerTitle() {
     return AnimatedBuilder(
-      animation: _controller,
+      animation: _waveController,
+      builder: (context, child) {
+        final slide = (_waveController.value * 2.4) - 0.7;
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (bounds) {
+            return LinearGradient(
+              begin: Alignment(slide - 0.5, -0.2),
+              end: Alignment(slide + 0.5, 0.2),
+              colors: const [
+                Colors.white,
+                Color(0xFFBAE6FD),
+                Colors.white,
+              ],
+              stops: const [0.0, 0.5, 1.0],
+            ).createShader(bounds);
+          },
+          child: child,
+        );
+      },
+      child: Text(
+        AppStrings.appName,
+        style: GoogleFonts.poppins(
+          fontSize: 40.sp,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+          letterSpacing: 2.2,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWaveDot(int index) {
+    return AnimatedBuilder(
+      animation: _waveController,
       builder: (_, __) {
-        final offset = ((_controller.value + index * 0.2) % 1.0);
+        final phase = (_waveController.value * 2 * math.pi) - (index * 0.8);
+        final pulse = (math.sin(phase) + 1) / 2;
         return Container(
-          width: 8.r,
-          height: 8.r,
+          width: (6 + pulse * 3).r,
+          height: (6 + pulse * 3).r,
           margin: EdgeInsets.symmetric(horizontal: 4.w),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.3 + offset * 0.7),
+            color: Colors.white.withValues(alpha: 0.35 + pulse * 0.65),
             shape: BoxShape.circle,
           ),
         );
@@ -208,7 +395,7 @@ class _SplashScreenState extends State<SplashScreen>
             Container(
               width: 28.w,
               height: 1.h,
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.28),
             ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 10.w),
@@ -217,39 +404,49 @@ class _SplashScreenState extends State<SplashScreen>
                 style: GoogleFonts.poppins(
                   fontSize: 10.5.sp,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 1.5,
-                  color: Colors.white.withOpacity(0.7),
+                  letterSpacing: 1.6,
+                  color: Colors.white.withValues(alpha: 0.72),
                 ),
               ),
             ),
             Container(
               width: 28.w,
               height: 1.h,
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.28),
             ),
           ],
         ),
         SizedBox(height: 10.h),
-        Container(
-          padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 8.h),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14.r),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.2),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16.r),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 18.w, vertical: 8.h),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(16.r),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: Image.asset(
-            'assets/images/webcom_logo.png',
-            height: 32.h,
-            fit: BoxFit.contain,
+              child: Image.asset(
+                'assets/images/webcom_logo.png',
+                height: 30.h,
+                fit: BoxFit.contain,
+              ),
+            ),
           ),
         ),
       ],
     );
   }
-}
+}

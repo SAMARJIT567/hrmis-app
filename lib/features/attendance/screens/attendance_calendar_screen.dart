@@ -15,6 +15,18 @@ import '../../leave/providers/leave_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 
+class _CalendarDayStatus {
+  final String? status;
+  final String? leaveTypeName;
+  final bool isPending;
+
+  const _CalendarDayStatus({
+    this.status,
+    this.leaveTypeName,
+    this.isPending = false,
+  });
+}
+
 class AttendanceCalendarScreen extends StatefulWidget {
   const AttendanceCalendarScreen({super.key});
 
@@ -23,109 +35,161 @@ class AttendanceCalendarScreen extends StatefulWidget {
 }
 
 class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
-  DateTime _currentMonth = DateTime.now();
-  DateTime _selectedDate = DateTime.now();
+  late DateTime _currentMonth;
+  late DateTime _selectedDate;
+
+  static DateTime _normalizeDate(DateTime d) => DateTime(d.year, d.month, d.day);
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _currentMonth = DateTime(now.year, now.month, 1);
+    _selectedDate = _normalizeDate(now);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<EmployeeAttendanceProvider>().loadMyAttendance(
+      if (!mounted) return;
+      context.read<EmployeeAttendanceProvider>().loadCalendarAttendance(
         month: DateFormat('MM').format(_currentMonth),
         year: DateFormat('yyyy').format(_currentMonth),
       );
+      context.read<LeaveProvider>().loadLeaves();
     });
   }
 
   void _onMonthChanged(DateTime newMonth) {
+    final normalized = DateTime(newMonth.year, newMonth.month, 1);
     setState(() {
-      _currentMonth = newMonth;
+      _currentMonth = normalized;
     });
-    context.read<EmployeeAttendanceProvider>().loadMyAttendance(
-      month: DateFormat('MM').format(newMonth),
-      year: DateFormat('yyyy').format(newMonth),
+    context.read<EmployeeAttendanceProvider>().loadCalendarAttendance(
+      month: DateFormat('MM').format(normalized),
+      year: DateFormat('yyyy').format(normalized),
     );
   }
 
-  String? getStatusForDate(DateTime date, EmployeeAttendanceProvider attendanceProv, LeaveProvider leaveProv) {
-    // 1. Check approved/pending leave applications from leave provider (can be past or future!)
+  bool _isTourLeave(String leaveType, LeaveProvider leaveProv) {
+    final lower = leaveType.toLowerCase();
+    if (lower.contains('tour')) return true;
+    for (final p in leaveProv.policies) {
+      if (p.title.toLowerCase() == lower && p.isTour) return true;
+    }
+    return false;
+  }
+
+  Map<DateTime, _CalendarDayStatus> _buildMonthStatusMap(
+    EmployeeAttendanceProvider attendanceProv,
+    LeaveProvider leaveProv,
+  ) {
+    final monthStart = DateTime(_currentMonth.year, _currentMonth.month, 1);
+    final daysInMonth = DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
+    final monthEnd = DateTime(_currentMonth.year, _currentMonth.month, daysInMonth);
+
+    final Map<DateTime, EmployeeAttendanceRecord> recordMap = {};
+    for (final record in attendanceProv.calendarRecords) {
+      final parsed = EmployeeAttendanceProvider.parseDate(record.date);
+      if (parsed != null) {
+        final key = _normalizeDate(parsed);
+        recordMap.putIfAbsent(key, () => record);
+      }
+    }
+
+    final Set<DateTime> holidaySet = {};
+    for (final h in attendanceProv.calendarHolidays) {
+      final parsed = EmployeeAttendanceProvider.parseDate(h);
+      if (parsed != null) {
+        holidaySet.add(_normalizeDate(parsed));
+      }
+    }
+
+    final Map<DateTime, _CalendarDayStatus> leaveMap = {};
     for (final req in leaveProv.allRequests) {
-      if (req.status == 'approved' || req.status == 'pending') {
-        try {
-          DateTime fromDate;
-          DateTime toDate;
-          if (req.fromDate.contains(RegExp(r'[a-zA-Z]'))) {
-            fromDate = DateFormat('dd MMM yyyy').parse(req.fromDate);
-          } else {
-            fromDate = DateFormat('yyyy-MM-dd').parse(req.fromDate);
-          }
-          if (req.toDate.contains(RegExp(r'[a-zA-Z]'))) {
-            toDate = DateFormat('dd MMM yyyy').parse(req.toDate);
-          } else {
-            toDate = DateFormat('yyyy-MM-dd').parse(req.toDate);
-          }
+      final reqStatus = req.status.toLowerCase();
+      if (reqStatus != 'approved' && reqStatus != 'pending') continue;
 
-          // Normalize times
-          final check = DateTime(date.year, date.month, date.day);
-          final from = DateTime(fromDate.year, fromDate.month, fromDate.day);
-          final to = DateTime(toDate.year, toDate.month, toDate.day);
+      final fromParsed = EmployeeAttendanceProvider.parseDate(req.fromDate);
+      final toParsed = EmployeeAttendanceProvider.parseDate(req.toDate);
+      if (fromParsed == null || toParsed == null) continue;
 
-          if (!check.isBefore(from) && !check.isAfter(to)) {
-            if (req.leaveType.toLowerCase().contains('tour')) {
-              return 'Tour';
-            }
-            if (req.leaveType.toLowerCase().contains('half')) {
-              return 'Half Day';
-            }
-            return 'Leave';
-          }
-        } catch (_) {}
-      }
-    }
+      final from = _normalizeDate(fromParsed);
+      final to = _normalizeDate(toParsed);
+      if (to.isBefore(monthStart) || from.isAfter(monthEnd)) continue;
 
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final checkDate = DateTime(date.year, date.month, date.day);
+      final start = from.isBefore(monthStart) ? monthStart : from;
+      final end = to.isAfter(monthEnd) ? monthEnd : to;
 
-    if (checkDate.isAfter(todayDate)) return null;
+      final bool isTour = _isTourLeave(req.leaveType, leaveProv);
+      final bool isHalfDay = !isTour &&
+          (req.days == 0.5 ||
+              req.reason.toLowerCase().contains('half day') ||
+              req.leaveType.toLowerCase().contains('half day'));
 
-    // Check records from provider
-    for (final record in attendanceProv.records) {
-      try {
-        DateTime recordDate;
-        if (record.date.contains(RegExp(r'[a-zA-Z]'))) {
-          recordDate = DateFormat('dd MMM yyyy').parse(record.date);
-        } else {
-          recordDate = DateFormat('yyyy-MM-dd').parse(record.date);
-        }
+      final String leaveStatus = isTour
+          ? 'Tour'
+          : (isHalfDay ? 'Half Day' : 'Leave');
+      final bool isPending = reqStatus == 'pending';
 
-        if (recordDate.year == date.year &&
-            recordDate.month == date.month &&
-            recordDate.day == date.day) {
-          return record.status;
-        }
-      } catch (_) {
-        final keyYmd = DateFormat('yyyy-MM-dd').format(date);
-        final keyDmy = DateFormat('dd MMM yyyy').format(date);
-        if (record.date == keyYmd || record.date == keyDmy) {
-          return record.status;
+      for (DateTime d = start; !d.isAfter(end); d = d.add(const Duration(days: 1))) {
+        final existing = leaveMap[d];
+        // Prefer approved leave over pending leave if they overlap
+        if (existing == null || (existing.isPending && !isPending)) {
+          leaveMap[d] = _CalendarDayStatus(
+            status: leaveStatus,
+            leaveTypeName: leaveStatus == 'Leave' ? req.leaveType : null,
+            isPending: isPending,
+          );
         }
       }
     }
 
-    // Check holidays from Laravel
-    final dateStr = DateFormat('yyyy-MM-dd').format(date);
-    if (attendanceProv.holidays.contains(dateStr)) {
-      return 'Holiday';
+    final now = DateTime.now();
+    final todayDate = _normalizeDate(now);
+    final Map<DateTime, _CalendarDayStatus> result = {};
+
+    for (int i = 1; i <= daysInMonth; i++) {
+      final date = DateTime(_currentMonth.year, _currentMonth.month, i);
+
+      // 1. Approved/pending leave or tour (past or future)
+      final leaveInfo = leaveMap[date];
+      if (leaveInfo != null) {
+        result[date] = leaveInfo;
+        continue;
+      }
+
+      // 2. Attendance record from backend (today or past)
+      if (!date.isAfter(todayDate)) {
+        final rec = recordMap[date];
+        if (rec != null) {
+          result[date] = _CalendarDayStatus(
+            status: rec.status,
+            leaveTypeName: rec.status == 'Leave' ? (rec.leaveType ?? 'Leave') : null,
+          );
+          continue;
+        }
+      }
+
+      // 3. Backend holidays (past or future)
+      if (holidaySet.contains(date)) {
+        result[date] = const _CalendarDayStatus(status: 'Holiday');
+        continue;
+      }
+
+      // 4. Backend weekend / roster week-off (past or future)
+      if (attendanceProv.isWeekendDay(date)) {
+        result[date] = const _CalendarDayStatus(status: 'Weekend');
+        continue;
+      }
+
+      // 5. Past working day with no record -> Absent
+      if (date.isBefore(todayDate)) {
+        result[date] = const _CalendarDayStatus(status: 'Absent');
+        continue;
+      }
+
+      // 6. Today or future working day with no record
+      result[date] = const _CalendarDayStatus(status: null);
     }
 
-    // Check weekend from Laravel
-    final dayOfWeek = DateFormat('EEEE').format(date); // e.g. "Sunday"
-    if (dayOfWeek.toLowerCase() == attendanceProv.weekend.toLowerCase()) {
-      return 'Weekend';
-    }
-
-    return null;
+    return result;
   }
 
   Color getStatusColor(String? status) {
@@ -133,14 +197,14 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     switch (status) {
       case 'Present':
       case 'Late':
-      case 'Late In': return const Color(0xFF059905); // backend .present: rgba(5, 153, 5, 0.6)
-      case 'Absent': return const Color(0xFFFC0000);  // backend .absent: rgba(252, 0, 0, 0.6)
-      case 'Leave': return const Color(0xFFAA7FE4);   // backend .on_leave: rgba(170, 127, 228, 0.4)
-      case 'Tour': return const Color(0xFFAA7FE4);    // backend .on_tour: rgba(170, 127, 228, 0.4)
-      case 'Half Day': return const Color(0xFFAA7FE4);// backend .half_day: rgba(170, 127, 228, 0.4)
-      case 'Early Out': return const Color(0xFF032EEC);// backend .early_out: rgba(3, 46, 236, 0.6)
-      case 'Holiday': return const Color(0xFF7E7B7B); // backend .holiday: rgba(126, 123, 123, 0.1)
-      case 'Weekend': return const Color(0xFF9E9E9E); // backend weekend/off
+      case 'Late In': return const Color(0xFF10B981); // Emerald Green
+      case 'Absent': return const Color(0xFFEF4444);  // Coral Red
+      case 'Leave': return const Color(0xFF8B5CF6);   // Violet
+      case 'Tour': return const Color(0xFF0EA5E9);    // Sky Blue
+      case 'Half Day': return const Color(0xFFF59E0B);// Amber
+      case 'Early Out': return const Color(0xFF6366F1);// Indigo
+      case 'Holiday': return const Color(0xFF14B8A6); // Teal
+      case 'Weekend': return const Color(0xFF94A3B8); // Cool Slate Grey
       default: return AppColors.textTertiary;
     }
   }
@@ -157,6 +221,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       case 'Weekend': return 'WE';
       case 'Tour': return 'T';
       case 'Half Day': return 'hd';
+      case 'Early Out': return 'EO';
       default: return '•';
     }
   }
@@ -179,6 +244,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
   Widget build(BuildContext context) {
     final attendanceProv = context.watch<EmployeeAttendanceProvider>();
     final leaveProv = context.watch<LeaveProvider>();
+    final monthStatusMap = _buildMonthStatusMap(attendanceProv, leaveProv);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -190,9 +256,12 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         centerTitle: false,
         backgroundColor: Colors.white,
         leading: Navigator.canPop(context)
-            ? IconButton(
-                icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary),
-                onPressed: () => Navigator.pop(context),
+            ? Material(
+                type: MaterialType.transparency,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.primary),
+                  onPressed: () => Navigator.pop(context),
+                ),
               )
             : null,
       ),
@@ -203,14 +272,63 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
           child: Column(
             children: [
               _buildMonthSelector(),
+              if (attendanceProv.isCalendarLoading)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.r, vertical: 4.h),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4.r),
+                    child: LinearProgressIndicator(
+                      minHeight: 2.5.h,
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              if (attendanceProv.calendarError != null)
+                _buildErrorBanner(attendanceProv),
               _buildLegend(),
-              _buildCalendar(attendanceProv, leaveProv),
-              _buildSummaryCards(attendanceProv, leaveProv),
-              _buildSelectedDateInfo(attendanceProv, leaveProv),
+              _buildCalendar(monthStatusMap),
+              _buildSummaryCards(monthStatusMap),
+              _buildSelectedDateInfo(monthStatusMap),
               SizedBox(height: 20.h),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildErrorBanner(EmployeeAttendanceProvider attendanceProv) {
+    return Container(
+      margin: EdgeInsets.fromLTRB(12.r, 8.r, 12.r, 0),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10.r),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, size: 18.sp, color: AppColors.error),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              attendanceProv.calendarError!,
+              style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.error),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              attendanceProv.loadCalendarAttendance(
+                month: DateFormat('MM').format(_currentMonth),
+                year: DateFormat('yyyy').format(_currentMonth),
+              );
+            },
+            child: Text('Retry', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppColors.primary)),
+          ),
+        ],
       ),
     );
   }
@@ -228,7 +346,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: Icon(Icons.chevron_left, color: AppColors.primary),
+            icon: const Icon(Icons.chevron_left, color: AppColors.primary),
             onPressed: _previousMonth,
             iconSize: 24.sp,
           ),
@@ -237,7 +355,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
             style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: AppColors.primary),
           ),
           IconButton(
-            icon: Icon(Icons.chevron_right, color: AppColors.primary),
+            icon: const Icon(Icons.chevron_right, color: AppColors.primary),
             onPressed: _nextMonth,
             iconSize: 24.sp,
           ),
@@ -252,6 +370,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       {'status': 'Absent', 'color': getStatusColor('Absent')},
       {'status': 'Leave', 'color': getStatusColor('Leave')},
       {'status': 'Half Day', 'color': getStatusColor('Half Day')},
+      {'status': 'Early Out', 'color': getStatusColor('Early Out')},
       {'status': 'Tour', 'color': getStatusColor('Tour')},
       {'status': 'Holiday', 'color': getStatusColor('Holiday')},
       {'status': 'Weekend', 'color': getStatusColor('Weekend')},
@@ -289,7 +408,8 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     );
   }
 
-  Widget _buildCalendar(EmployeeAttendanceProvider attendanceProv, LeaveProvider leaveProv) {
+  Widget _buildCalendar(Map<DateTime, _CalendarDayStatus> monthStatusMap) {
+    final todayDate = _normalizeDate(DateTime.now());
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 12.r),
       decoration: BoxDecoration(
@@ -301,23 +421,23 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
         firstDay: DateTime.utc(2020, 1, 1),
         lastDay: DateTime.utc(2030, 12, 31),
         focusedDay: _currentMonth,
-        currentDay: DateTime.now(),
+        currentDay: todayDate,
         headerVisible: false, // We use the month selector in the AppBar
         calendarFormat: CalendarFormat.month,
         startingDayOfWeek: StartingDayOfWeek.sunday,
         daysOfWeekHeight: 28.h,
         rowHeight: 54.h,
         selectedDayPredicate: (day) {
-          return isSameDay(_selectedDate, day);
+          return isSameDay(_selectedDate, _normalizeDate(day));
         },
         onDaySelected: (selectedDay, focusedDay) {
           setState(() {
-            _selectedDate = selectedDay;
-            _currentMonth = focusedDay;
+            _selectedDate = _normalizeDate(selectedDay);
+            _currentMonth = DateTime(focusedDay.year, focusedDay.month, 1);
           });
         },
         onPageChanged: (focusedDay) {
-          _onMonthChanged(focusedDay);
+          _onMonthChanged(DateTime(focusedDay.year, focusedDay.month, 1));
         },
         daysOfWeekStyle: DaysOfWeekStyle(
           weekdayStyle: GoogleFonts.poppins(fontSize: 10.sp, fontWeight: FontWeight.w600, color: AppColors.primary),
@@ -333,79 +453,39 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
               return const SizedBox.shrink(); // Hide outside days
             }
 
-            final date = DateTime(day.year, day.month, day.day);
-            final isToday = date.year == DateTime.now().year &&
-                date.month == DateTime.now().month &&
-                date.day == DateTime.now().day;
-            final status = getStatusForDate(date, attendanceProv, leaveProv);
-
-            final dayOfWeek = DateFormat('EEEE').format(date);
-            final isWeekend = dayOfWeek.toLowerCase() == attendanceProv.weekend.toLowerCase();
-
-            // Determine status display category
-            String displayStatus = '';
-            if (status != null) {
-              displayStatus = status;
-            } else if (isWeekend) {
-              displayStatus = 'Weekend';
-            } else if (date.isBefore(DateTime.now().subtract(const Duration(days: 1)))) {
-              displayStatus = 'Absent';
-            }
+            final date = _normalizeDate(day);
+            final isToday = date == todayDate;
+            final isSelected = isSameDay(_selectedDate, date);
+            final dayInfo = monthStatusMap[date];
+            final displayStatus = dayInfo?.status ?? '';
 
             // Determine color and text color matching backend colors
-            Color cellBgColor = Colors.grey.withValues(alpha: 0.12);
-            Color textColor = AppColors.textPrimary;
+            Color cellBgColor = isSelected
+                ? AppColors.primary.withValues(alpha: 0.15)
+                : Colors.grey.withValues(alpha: 0.12);
+            Color textColor = isSelected && displayStatus.isEmpty
+                ? AppColors.primary
+                : AppColors.textPrimary;
             Border? border;
 
             if (displayStatus.isNotEmpty) {
-              cellBgColor = getStatusColor(displayStatus);
+              cellBgColor = dayInfo?.isPending == true
+                  ? getStatusColor(displayStatus).withValues(alpha: 0.55)
+                  : getStatusColor(displayStatus);
               textColor = Colors.white;
             }
 
-            if (isToday) {
+            if (isSelected) {
+              border = Border.all(color: AppColors.primary, width: 2.2.r);
+            } else if (isToday) {
               border = Border.all(color: Colors.redAccent, width: 2.r);
             }
 
-            final record = _getRecordForDate(date, attendanceProv.records);
-            String leaveTypeName = '';
-            if (displayStatus == 'Leave') {
-              if (record != null && record.leaveType != null) {
-                leaveTypeName = record.leaveType!;
-              } else {
-                // Find in leave requests
-                for (final req in leaveProv.allRequests) {
-                  if (req.status == 'approved' || req.status == 'pending') {
-                    try {
-                      DateTime fromDate;
-                      DateTime toDate;
-                      if (req.fromDate.contains(RegExp(r'[a-zA-Z]'))) {
-                        fromDate = DateFormat('dd MMM yyyy').parse(req.fromDate);
-                      } else {
-                        fromDate = DateFormat('yyyy-MM-dd').parse(req.fromDate);
-                      }
-                      if (req.toDate.contains(RegExp(r'[a-zA-Z]'))) {
-                        toDate = DateFormat('dd MMM yyyy').parse(req.toDate);
-                      } else {
-                        toDate = DateFormat('yyyy-MM-dd').parse(req.toDate);
-                      }
-                      final check = DateTime(date.year, date.month, date.day);
-                      final from = DateTime(fromDate.year, fromDate.month, fromDate.day);
-                      final to = DateTime(toDate.year, toDate.month, toDate.day);
-                      if (!check.isBefore(from) && !check.isAfter(to)) {
-                        leaveTypeName = req.leaveType;
-                        break;
-                      }
-                    } catch (_) {}
-                  }
-                }
-                if (leaveTypeName.isEmpty) {
-                  leaveTypeName = 'Leave';
-                }
-              }
-            }
+            final leaveTypeName = dayInfo?.leaveTypeName ?? '';
 
             return Center(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
@@ -429,16 +509,18 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
                   ),
                   if (leaveTypeName.isNotEmpty) ...[
                     SizedBox(height: 1.h),
-                    Text(
-                      leaveTypeName,
-                      style: GoogleFonts.poppins(
-                        fontSize: 7.sp,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
+                    Flexible(
+                      child: Text(
+                        leaveTypeName,
+                        style: GoogleFonts.poppins(
+                          fontSize: 7.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
                     ),
                   ],
                 ],
@@ -450,44 +532,44 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     );
   }
 
-  Widget _buildSummaryCards(EmployeeAttendanceProvider attendanceProv, LeaveProvider leaveProv) {
+  Widget _buildSummaryCards(Map<DateTime, _CalendarDayStatus> monthStatusMap) {
     int present = 0;
     int absent = 0;
     int leave = 0;
     int holiday = 0;
     int weekend = 0;
-    int lateIn = 0;
     int tour = 0;
     int halfDay = 0;
+    int earlyOut = 0;
 
-    final daysInMonth = DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
-    for (int i = 1; i <= daysInMonth; i++) {
-      final date = DateTime(_currentMonth.year, _currentMonth.month, i);
-
-
-      final status = getStatusForDate(date, attendanceProv, leaveProv);
-      final dayOfWeek = DateFormat('EEEE').format(date);
-      final isWeekend = dayOfWeek.toLowerCase() == attendanceProv.weekend.toLowerCase();
-
-      String displayStatus = '';
-      if (status != null) {
-        displayStatus = status;
-      } else if (isWeekend) {
-        displayStatus = 'Weekend';
-      } else if (date.isBefore(DateTime.now().subtract(const Duration(days: 1)))) {
-        displayStatus = 'Absent';
-      }
-
-      switch (displayStatus) {
+    for (final dayInfo in monthStatusMap.values) {
+      switch (dayInfo.status) {
         case 'Present':
         case 'Late':
-        case 'Late In': present++; break;
-        case 'Absent': absent++; break;
-        case 'Leave': leave++; break;
-        case 'Holiday': holiday++; break;
-        case 'Weekend': weekend++; break;
-        case 'Tour': tour++; break;
-        case 'Half Day': halfDay++; break;
+        case 'Late In':
+          present++;
+          break;
+        case 'Absent':
+          absent++;
+          break;
+        case 'Leave':
+          leave++;
+          break;
+        case 'Holiday':
+          holiday++;
+          break;
+        case 'Weekend':
+          weekend++;
+          break;
+        case 'Tour':
+          tour++;
+          break;
+        case 'Half Day':
+          halfDay++;
+          break;
+        case 'Early Out':
+          earlyOut++;
+          break;
       }
     }
 
@@ -498,6 +580,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       {'label': 'Weekend', 'count': weekend, 'code': 'WE', 'color': getStatusColor('Weekend')},
       {'label': 'Holiday', 'count': holiday, 'code': 'H', 'color': getStatusColor('Holiday')},
       {'label': 'Half Day', 'count': halfDay, 'code': 'HD', 'color': getStatusColor('Half Day')},
+      {'label': 'Early Out', 'count': earlyOut, 'code': 'EO', 'color': getStatusColor('Early Out')},
       {'label': 'Tour', 'count': tour, 'code': 'T', 'color': getStatusColor('Tour')},
     ];
 
@@ -586,19 +669,25 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     );
   }
 
-  Widget _buildSelectedDateInfo(EmployeeAttendanceProvider attendanceProv, LeaveProvider leaveProv) {
-    final status = getStatusForDate(_selectedDate, attendanceProv, leaveProv);
+  Widget _buildSelectedDateInfo(Map<DateTime, _CalendarDayStatus> monthStatusMap) {
+    final normalizedSelected = _normalizeDate(_selectedDate);
+    final dayInfo = monthStatusMap[normalizedSelected];
+    final status = dayInfo?.status;
     final statusColor = getStatusColor(status);
-    final isFutureDate = _selectedDate.isAfter(DateTime.now()) && status != 'Leave';
+    final todayDate = _normalizeDate(DateTime.now());
+    final isFutureNoRecord = normalizedSelected.isAfter(todayDate) && status == null;
+    final statusLabel = dayInfo?.isPending == true
+        ? '${getStatusDisplay(status)} (Pending)'
+        : getStatusDisplay(status);
 
     return Container(
       margin: EdgeInsets.fromLTRB(12.r, 0, 12.r, 16.r),
       padding: EdgeInsets.all(12.r),
       decoration: BoxDecoration(
-        gradient: isFutureDate ? null : AppColors.primaryGradient,
-        color: isFutureDate ? AppColors.surfaceVariant : null,
+        gradient: isFutureNoRecord ? null : AppColors.primaryGradient,
+        color: isFutureNoRecord ? AppColors.surfaceVariant : null,
         borderRadius: BorderRadius.circular(12.r),
-        border: isFutureDate ? Border.all(color: AppColors.border) : null,
+        border: isFutureNoRecord ? Border.all(color: AppColors.border) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -607,7 +696,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
             width: 40.w, height: 40.h,
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10.r)),
             child: Center(
-              child: Text('${_selectedDate.day}', style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w700, color: AppColors.primary)),
+              child: Text('${normalizedSelected.day}', style: GoogleFonts.poppins(fontSize: 18.sp, fontWeight: FontWeight.w700, color: AppColors.primary)),
             ),
           ),
           SizedBox(width: 12.w),
@@ -616,15 +705,15 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  DateFormat('EEEE, dd MMM yyyy').format(_selectedDate),
-                  style: GoogleFonts.poppins(fontSize: 11.sp, color: isFutureDate ? AppColors.textSecondary : Colors.white70),
+                  DateFormat('EEEE, dd MMM yyyy').format(normalizedSelected),
+                  style: GoogleFonts.poppins(fontSize: 11.sp, color: isFutureNoRecord ? AppColors.textSecondary : Colors.white70),
                 ),
                 Text(
-                  isFutureDate ? 'Future Date - No Record' : 'Status: ${getStatusDisplay(status)}',
+                  isFutureNoRecord ? 'Future Date - No Record' : 'Status: $statusLabel',
                   style: GoogleFonts.poppins(
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w700,
-                    color: isFutureDate ? AppColors.textSecondary : Colors.white,
+                    color: isFutureNoRecord ? AppColors.textSecondary : Colors.white,
                   ),
                 ),
               ],
@@ -633,37 +722,18 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
           Container(
             width: 32.w, height: 32.h,
             decoration: BoxDecoration(
-              color: isFutureDate ? AppColors.border : statusColor,
+              color: isFutureNoRecord ? AppColors.border : statusColor,
               shape: BoxShape.circle,
             ),
             child: Center(
               child: Text(
-                getStatusIcon(isFutureDate ? null : status),
-                style: TextStyle(fontSize: 16.sp, color: isFutureDate ? AppColors.textTertiary : Colors.white),
+                getStatusIcon(isFutureNoRecord ? null : status),
+                style: TextStyle(fontSize: 16.sp, color: isFutureNoRecord ? AppColors.textTertiary : Colors.white),
               ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  EmployeeAttendanceRecord? _getRecordForDate(DateTime date, List<EmployeeAttendanceRecord> records) {
-    for (final record in records) {
-      try {
-        DateTime recordDate;
-        if (record.date.contains(RegExp(r'[a-zA-Z]'))) {
-          recordDate = DateFormat('dd MMM yyyy').parse(record.date);
-        } else {
-          recordDate = DateFormat('yyyy-MM-dd').parse(record.date);
-        }
-        if (recordDate.year == date.year &&
-            recordDate.month == date.month &&
-            recordDate.day == date.day) {
-          return record;
-        }
-      } catch (_) {}
-    }
-    return null;
   }
 }

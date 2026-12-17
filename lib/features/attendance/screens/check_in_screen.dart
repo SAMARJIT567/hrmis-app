@@ -1498,6 +1498,7 @@ class _DottedLinePainter extends CustomPainter {
     const double dashSpace = 3.0;
 
     double distance = endPoint.distance;
+    if (distance <= 0) return;
     Offset direction = endPoint / distance;
 
     double currentDist = 0.0;

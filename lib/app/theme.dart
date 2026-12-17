@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants/app_colors.dart';
@@ -29,10 +30,10 @@ class AppTheme {
           TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
         },
       ),
-      splashFactory: Platform.isIOS
+      splashFactory: (!kIsWeb && Platform.isIOS)
           ? NoSplash.splashFactory
           : InkRipple.splashFactory,
-      highlightColor: Platform.isIOS ? Colors.transparent : null,
+      highlightColor: (!kIsWeb && Platform.isIOS) ? Colors.transparent : null,
 
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,

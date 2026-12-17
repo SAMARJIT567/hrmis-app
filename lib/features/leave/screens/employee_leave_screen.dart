@@ -6,6 +6,7 @@
 
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -385,6 +386,20 @@ class EmployeeLeaveProvider extends ChangeNotifier {
     String? halfDaySession,
     String? filePath,
     String? fileName,
+    String? prefixFromDate,
+    String? prefixToDate,
+    String? suffixFromDate,
+    String? suffixToDate,
+    bool isLeavingHq = false,
+    String? leavingLocation,
+    String? alternatePhoneNumber,
+    String? childName,
+    String? birthdate,
+    String? birthAttachmentPath,
+    String? birthAttachmentName,
+    String? tourAdvance,
+    String? tourResponsibilityScope,
+    String? tourSecondaryZoneId,
     required LeaveProvider globalProvider,
   }) async {
     _isSubmitting = true;
@@ -412,6 +427,20 @@ class EmployeeLeaveProvider extends ChangeNotifier {
             : null,
         filePath: filePath,
         fileName: fileName,
+        prefixFromDate: prefixFromDate,
+        prefixToDate: prefixToDate,
+        suffixFromDate: suffixFromDate,
+        suffixToDate: suffixToDate,
+        isLeavingHq: isLeavingHq,
+        leavingLocation: leavingLocation,
+        alternatePhoneNumber: alternatePhoneNumber,
+        childName: childName,
+        birthdate: birthdate,
+        birthAttachmentPath: birthAttachmentPath,
+        birthAttachmentName: birthAttachmentName,
+        tourAdvance: tourAdvance,
+        tourResponsibilityScope: tourResponsibilityScope,
+        tourSecondaryZoneId: tourSecondaryZoneId,
       );
 
       if (success) {
@@ -823,104 +852,6 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
     child: Icon(icon, color: Colors.white, size: 19.sp),
   );
 
-  Widget _buildLeaveBalanceCard() {
-    return Consumer<EmployeeLeaveProvider>(
-      builder: (context, provider, __) {
-        if (provider.isLoading || provider.balances.isEmpty) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(bottom: 12.h),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Leave Balances', style: GoogleFonts.poppins(fontSize: 17.sp, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                  Text('${provider.balances.length} Types', style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.textTertiary, fontWeight: FontWeight.w500)),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 155.h,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: provider.balances.length,
-                itemBuilder: (context, index) {
-                  final balance = provider.balances[index];
-                  final progress = balance.total > 0 ? (balance.remaining / balance.total) : 0.0;
-                  
-                  return Container(
-                    width: 130.w,
-                    margin: EdgeInsets.only(right: 12.w, bottom: 10.h),
-                    padding: EdgeInsets.all(14.r),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20.r),
-                      boxShadow: [
-                        BoxShadow(
-                          color: balance.color.withOpacity(0.06),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                      border: Border.all(color: AppColors.border.withOpacity(0.5)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: EdgeInsets.all(8.r),
-                              decoration: BoxDecoration(
-                                color: balance.color.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              child: Icon(balance.icon, color: balance.color, size: 18.sp),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text('${balance.remaining}', style: GoogleFonts.poppins(fontSize: 20.sp, fontWeight: FontWeight.w800, color: balance.color, height: 1.1)),
-                                Text('Days', style: GoogleFonts.poppins(fontSize: 8.sp, fontWeight: FontWeight.w600, color: AppColors.textTertiary)),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const Spacer(),
-                        Text(balance.type, style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w700, color: AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        SizedBox(height: 6.h),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6.r),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: balance.color.withOpacity(0.1),
-                            color: balance.color,
-                            minHeight: 5.h,
-                          ),
-                        ),
-                        SizedBox(height: 6.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Total: ${balance.total}', style: GoogleFonts.poppins(fontSize: 9.sp, color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
-                            Text('${(progress * 100).toInt()}%', style: GoogleFonts.poppins(fontSize: 9.sp, color: balance.color, fontWeight: FontWeight.w700)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Widget _buildActionButtons(BuildContext context) {
     final provider = Provider.of<EmployeeLeaveProvider>(context, listen: false);
     return Row(
@@ -1071,151 +1002,227 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
     );
   }
 
-  Widget _buildPeriodSelector() {
-    if (_filterType == 'weekly') {
-      return Container(
+  Widget _buildStyledPickerField<T>({
+    required String sheetTitle,
+    required String displayText,
+    required IconData icon,
+    required List<T> items,
+    required T selectedValue,
+    required String Function(T) labelBuilder,
+    required ValueChanged<T> onSelected,
+  }) {
+    final isIOS = !kIsWeb && Platform.isIOS;
+    return GestureDetector(
+      onTap: () {
+        if (isIOS) {
+          showCupertinoModalPopup<void>(
+            context: context,
+            builder: (ctx) => CupertinoActionSheet(
+              title: Text(sheetTitle),
+              actions: items
+                  .map(
+                    (item) => CupertinoActionSheetAction(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        onSelected(item);
+                      },
+                      child: Text(labelBuilder(item)),
+                    ),
+                  )
+                  .toList(),
+              cancelButton: CupertinoActionSheetAction(
+                isDestructiveAction: true,
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+            ),
+          );
+          return;
+        }
+        showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: Colors.white,
+          isScrollControlled: true,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          ),
+          builder: (ctx) => SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  Text(
+                    sheetTitle,
+                    style: GoogleFonts.poppins(
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.5),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => SizedBox(height: 8.h),
+                      itemBuilder: (_, index) {
+                        final item = items[index];
+                        final isSelected = item == selectedValue;
+                        return InkWell(
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            onSelected(item);
+                          },
+                          borderRadius: BorderRadius.circular(12.r),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: isSelected
+                                    ? const [Color(0xFFF2F7FF), Color(0xFFD8EAFF)]
+                                    : const [Colors.white, Color(0xFFEEF5FF)],
+                              ),
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                color: isSelected ? AppColors.primary : AppColors.primary.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    labelBuilder(item),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13.5.sp,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      child: Container(
         width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 12.w),
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
         decoration: BoxDecoration(
           color: AppColors.surfaceVariant,
           borderRadius: BorderRadius.circular(12.r),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
         ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<WeekRange>(
-            value: _selectedWeek,
-            isExpanded: true,
-            icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary, size: 20.sp),
-            items: _weeksList.map((week) {
-              return DropdownMenuItem<WeekRange>(
-                value: week,
-                child: Text(
-                  week.label,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textPrimary),
-                ),
-              );
-            }).toList(),
-            onChanged: (val) {
-              if (val != null) {
-                setState(() {
-                  _selectedWeek = val;
-                  _attendanceVisibleCount = 3;
-                });
-              }
-            },
-          ),
+        child: Row(
+          children: [
+            Container(
+              padding: EdgeInsets.all(5.r),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(7.r),
+              ),
+              child: Icon(icon, size: 15.sp, color: AppColors.primary),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: Text(
+                displayText,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(fontSize: 12.5.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+              ),
+            ),
+            Icon(
+              isIOS ? CupertinoIcons.chevron_up_chevron_down : Icons.keyboard_arrow_down_rounded,
+              color: AppColors.primary,
+              size: isIOS ? 15.sp : 20.sp,
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPeriodSelector() {
+    if (_filterType == 'weekly') {
+      return _buildStyledPickerField<WeekRange>(
+        sheetTitle: 'Select Week',
+        displayText: _selectedWeek.label,
+        icon: Icons.date_range_rounded,
+        items: _weeksList,
+        selectedValue: _selectedWeek,
+        labelBuilder: (w) => w.label,
+        onSelected: (val) => setState(() {
+          _selectedWeek = val;
+          _attendanceVisibleCount = 3;
+        }),
       );
     } else if (_filterType == 'monthly') {
       return Row(
         children: [
           Expanded(
             flex: 2,
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceVariant,
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  value: _selectedMonth,
-                  isExpanded: true,
-                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary, size: 20.sp),
-                  items: _monthsList.map((month) {
-                    final monthName = DateFormat('MMMM').format(DateTime(2026, month, 1));
-                    return DropdownMenuItem<int>(
-                      value: month,
-                      child: Text(
-                        monthName,
-                        style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textPrimary),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _selectedMonth = val;
-                        _attendanceVisibleCount = 3;
-                      });
-                    }
-                  },
-                ),
-              ),
+            child: _buildStyledPickerField<int>(
+              sheetTitle: 'Select Month',
+              displayText: DateFormat('MMMM').format(DateTime(2026, _selectedMonth, 1)),
+              icon: Icons.calendar_month_rounded,
+              items: _monthsList,
+              selectedValue: _selectedMonth,
+              labelBuilder: (m) => DateFormat('MMMM').format(DateTime(2026, m, 1)),
+              onSelected: (val) => setState(() {
+                _selectedMonth = val;
+                _attendanceVisibleCount = 3;
+              }),
             ),
           ),
           SizedBox(width: 8.w),
           Expanded(
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceVariant,
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  value: _selectedYear,
-                  isExpanded: true,
-                  icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary, size: 20.sp),
-                  items: _yearsList.map((year) {
-                    return DropdownMenuItem<int>(
-                      value: year,
-                      child: Text(
-                        '$year',
-                        style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textPrimary),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _selectedYear = val;
-                        _attendanceVisibleCount = 3;
-                      });
-                    }
-                  },
-                ),
-              ),
+            child: _buildStyledPickerField<int>(
+              sheetTitle: 'Select Year',
+              displayText: '$_selectedYear',
+              icon: Icons.event_rounded,
+              items: _yearsList,
+              selectedValue: _selectedYear,
+              labelBuilder: (y) => '$y',
+              onSelected: (val) => setState(() {
+                _selectedYear = val;
+                _attendanceVisibleCount = 3;
+              }),
             ),
           ),
         ],
       );
     } else {
-      return Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 12.w),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(12.r),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            value: _selectedYear,
-            isExpanded: true,
-            icon: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary, size: 20.sp),
-            items: _yearsList.map((year) {
-              return DropdownMenuItem<int>(
-                value: year,
-                child: Text(
-                  '$year',
-                  style: GoogleFonts.poppins(fontSize: 12.sp, color: AppColors.textPrimary),
-                ),
-              );
-            }).toList(),
-            onChanged: (val) {
-              if (val != null) {
-                setState(() {
-                  _selectedYear = val;
-                  _attendanceVisibleCount = 3;
-                });
-              }
-            },
-          ),
-        ),
+      return _buildStyledPickerField<int>(
+        sheetTitle: 'Select Year',
+        displayText: '$_selectedYear',
+        icon: Icons.event_rounded,
+        items: _yearsList,
+        selectedValue: _selectedYear,
+        labelBuilder: (y) => '$y',
+        onSelected: (val) => setState(() {
+          _selectedYear = val;
+          _attendanceVisibleCount = 3;
+        }),
       );
     }
   }
@@ -1258,7 +1265,6 @@ class _EmployeeLeaveScreenState extends State<EmployeeLeaveScreen> with WidgetsB
     }
 
     int presentDays = uniquePresentDates.length;
-    int lateDays = uniqueLateDates.length;
 
     // Calculate absent count precisely using unique calendar days
     int absentDays = 0;
@@ -1874,16 +1880,33 @@ class LeaveApplySheet extends StatefulWidget {
 class _LeaveApplySheetState extends State<LeaveApplySheet> {
   final _formKey = GlobalKey<FormState>();
   final _reasonController = TextEditingController();
+  final _leavingLocationController = TextEditingController();
+  final _alternatePhoneController = TextEditingController();
+  final _childNameController = TextEditingController();
+  final _tourAdvanceController = TextEditingController();
   String? _selectedLeaveType;
   DateTime _fromDate = DateTime.now();
   DateTime _toDate = DateTime.now();
   bool _isHalfDay = false;
   bool _isToDateSelected = false;
   String _halfDaySession = 'Forenoon';
-  bool _isMiscarriage = false;
-  DateTime? _deliveryDate;
   String? _uploadedFileName;
   String? _uploadedFilePath;
+
+  // Web-aligned conditional fields
+  bool _showPrefixSuffix = false;
+  DateTime? _prefixFromDate;
+  DateTime? _prefixToDate;
+  DateTime? _suffixFromDate;
+  DateTime? _suffixToDate;
+  bool _isLeavingHq = false;
+  DateTime? _childBirthDate;
+  String? _birthFileName;
+  String? _birthFilePath;
+  String _tourScope = 'primary';
+  String? _tourSecondaryZoneId;
+  List<Map<String, String>> _zones = [];
+  bool _isLoadingZones = false;
 
   double? _apiCalculatedDays;
   bool _isLoadingApiDays = false;
@@ -1894,6 +1917,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     super.initState();
     if (widget.isTour) {
       _selectedLeaveType = 'Tour';
+      _loadZones();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -1983,150 +2007,14 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
       (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
       orElse: () => LeavePolicy(
         id: 'CL',
-        title: _selectedLeaveType ?? 'Casual Leave',
+        title: _selectedLeaveType ?? 'Leave',
         description: '',
         totalDays: 0,
         usedDays: 0,
         iconName: 'event_note_rounded',
         colorValue: 0xFF1E40AF,
-        isSandwich: _selectedLeaveType == 'Earned Leave',
       ),
     );
-  }
-
-  double _calculateCurrentDays(EmployeeLeaveProvider provider, LeaveProvider global) {
-    return _apiCalculatedDays ?? 0.0;
-  }
-
-  String? _validateCasualLeaveRules(DateTime from, DateTime to, List<EmployeeLeaveRequest> requests, EmployeeLeaveProvider provider, LeaveProvider global) {
-    if (_selectedLeaveType != 'Casual Leave') return null;
-    final days = _calculateCurrentDays(provider, global);
-    if (days > 5) return 'Casual Leave can only be applied for a maximum of 5 days as per Govt rules.';
-    final dateFormat = DateFormat('dd MMM yyyy');
-    for (var req in requests) {
-      if ((req.status == 'approved' || req.status == 'pending') && (req.leaveType == 'Earned Leave' || req.leaveType == 'Commuted Leave' || req.leaveType == 'Half Pay Leave')) {
-        try {
-          final reqFrom = dateFormat.parse(req.fromDate);
-          final reqTo = dateFormat.parse(req.toDate);
-          if (dateFormat.format(from.subtract(const Duration(days: 1))) == dateFormat.format(reqTo) || dateFormat.format(to.add(const Duration(days: 1))) == dateFormat.format(reqFrom)) {
-            return 'Casual Leave (CL) cannot be taken just before or after regular leave.';
-          }
-        } catch (_) {}
-      }
-    }
-    return null;
-  }
-
-  String? _validateHalfPayLeaveRules(DateTime from, DateTime to, AuthUser? user, List<LeaveBalance> balances, List<EmployeeLeaveRequest> requests) {
-    if (_selectedLeaveType != 'Half Pay Leave') return null;
-    
-    // Check for adjacent Casual Leave
-    final dateFormat = DateFormat('dd MMM yyyy');
-    for (var req in requests) {
-      if ((req.status == 'approved' || req.status == 'pending') && req.leaveType == 'Casual Leave') {
-        try {
-          final reqFrom = dateFormat.parse(req.fromDate);
-          final reqTo = dateFormat.parse(req.toDate);
-          if (dateFormat.format(from.subtract(const Duration(days: 1))) == dateFormat.format(reqTo) || 
-              dateFormat.format(to.add(const Duration(days: 1))) == dateFormat.format(reqFrom)) {
-            return 'Regular Leave (HPL) cannot be taken just before or after Casual Leave (CL).';
-          }
-        } catch (_) {}
-      }
-    }
-
-    final days = (to.difference(from).inDays + 1).toDouble();
-    final hplMatches = balances.where((b) => b.type.toLowerCase().contains('half pay') || b.type == 'HPL');
-    if (hplMatches.isNotEmpty) {
-      final hplBalance = hplMatches.first;
-      if (hplBalance.remaining < days) return 'Insufficient Half Pay Leave (HPL) balance.';
-    }
-    return null;
-  }
-
-  String? _validateCommutedLeaveRules(DateTime from, DateTime to, AuthUser? user, List<LeaveBalance> balances, List<EmployeeLeaveRequest> requests) {
-    if (_selectedLeaveType != 'Commuted Leave') return null;
-
-    // Check for adjacent Casual Leave
-    for (var req in requests) {
-      if ((req.status == 'approved' || req.status == 'pending') && req.leaveType == 'Casual Leave') {
-        try {
-          final reqFrom = _parseRequestDate(req.fromDate);
-          final reqTo = _parseRequestDate(req.toDate);
-          if (reqFrom != null && reqTo != null) {
-            final fMinus1 = from.subtract(const Duration(days: 1));
-            final tPlus1 = to.add(const Duration(days: 1));
-            final rf = DateTime(reqFrom.year, reqFrom.month, reqFrom.day);
-            final rt = DateTime(reqTo.year, reqTo.month, reqTo.day);
-            if ((DateTime(fMinus1.year, fMinus1.month, fMinus1.day) == rt) ||
-                (DateTime(tPlus1.year, tPlus1.month, tPlus1.day) == rf)) {
-              return 'Commuted Leave cannot be taken just before or after Casual Leave (CL).';
-            }
-          }
-        } catch (_) {}
-      }
-    }
-
-    final days = (to.difference(from).inDays + 1).toDouble();
-    final hplMatches = balances.where((b) => b.type.toLowerCase().contains('half pay') || b.type == 'HPL');
-    if (hplMatches.isNotEmpty) {
-      final hplBalance = hplMatches.first;
-      if (hplBalance.remaining < (days * 2)) return 'Insufficient HPL balance (Needs 2 HPL for 1 Commuted Day).';
-    }
-    return null;
-  }
-
-  String? _validateMaternityLeaveRules(AuthUser? user) {
-    if (_selectedLeaveType != 'Maternity Leave') return null;
-    if (user == null || user.gender != 'Female') return 'Applicable for Female employees only.';
-    if ((user.survivingChildren ?? 0) >= 2 && !_isMiscarriage) return 'Maternity Leave is only for the first two surviving children.';
-    return null;
-  }
-
-  String? _validatePaternityLeaveRules(DateTime start, AuthUser? user) {
-    if (_selectedLeaveType != 'Paternity Leave') return null;
-    if (user == null || user.gender != 'Male') return 'Applicable for Male employees only.';
-    if ((user.survivingChildren ?? 0) >= 2) return 'Paternity Leave is only for the first two surviving children.';
-    if (_deliveryDate == null) return 'Please select the Delivery Date.';
-    final minDate = _deliveryDate!.subtract(const Duration(days: 15));
-    final maxDate = _deliveryDate!.add(const Duration(days: 180));
-    if (start.isBefore(minDate) || start.isAfter(maxDate)) return 'Paternity Leave must be taken within 15 days before or 6 months after delivery.';
-    return null;
-  }
-
-  String? _validateCompensatoryLeaveRules(DateTime from, DateTime to, List<CompOffCredit> credits) {
-    if (_selectedLeaveType != 'Compensatory Leave') return null;
-    final days = (to.difference(from).inDays + 1).toDouble();
-    if (days > 2) return 'Max 2 days of Compensatory Leave allowed at a time.';
-    bool hasValidCredit = credits.any((c) {
-      if (c.status != 'approved') return false;
-      final expiry = _parseFlexibleDate(c.expiryDate);
-      return expiry != null && !from.isAfter(expiry);
-    });
-    if (!hasValidCredit) return 'No valid Compensatory credit found (Expiry 30 days).';
-    return null;
-  }
-
-  String? _validateEarnedLeaveRules(DateTime from, DateTime to, AuthUser? user, List<EmployeeLeaveRequest> requests) {
-    if (_selectedLeaveType != 'Earned Leave') return null;
-    
-    // Check for adjacent Casual Leave
-    final dateFormat = DateFormat('dd MMM yyyy');
-    for (var req in requests) {
-      if ((req.status == 'approved' || req.status == 'pending') && req.leaveType == 'Casual Leave') {
-        try {
-          final reqFrom = dateFormat.parse(req.fromDate);
-          final reqTo = dateFormat.parse(req.toDate);
-          if (dateFormat.format(from.subtract(const Duration(days: 1))) == dateFormat.format(reqTo) || 
-              dateFormat.format(to.add(const Duration(days: 1))) == dateFormat.format(reqFrom)) {
-            return 'Earned Leave (EL) cannot be taken just before or after Casual Leave (CL).';
-          }
-        } catch (_) {}
-      }
-    }
-
-    if (from.isBefore(DateTime.now().add(const Duration(days: 15)))) return 'Apply for EL at least 15 days in advance.';
-    return null;
   }
 
   DateTime? _parseRequestDate(String dateStr) {
@@ -2174,7 +2062,29 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     return null;
   }
 
+  bool get _isIOS => !kIsWeb && Platform.isIOS;
+
   void _showPolicyAlert(BuildContext context, String message) {
+    if (_isIOS) {
+      showCupertinoDialog(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: const Text('Policy Alert'),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(message),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context, 
       builder: (ctx) => AlertDialog(
@@ -2187,21 +2097,31 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
   }
 
   @override
-  void dispose() { _reasonController.dispose(); super.dispose(); }
+  void dispose() {
+    _reasonController.dispose();
+    _leavingLocationController.dispose();
+    _alternatePhoneController.dispose();
+    _childNameController.dispose();
+    _tourAdvanceController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final globalLeaveProvider = Provider.of<LeaveProvider>(context, listen: false);
     final provider = Provider.of<EmployeeLeaveProvider>(context);
     final authUser = Provider.of<AuthProvider>(context, listen: false).currentUser;
-    List<String> leaveTypes = globalLeaveProvider.policies.map((p) => p.title).toList();
-    if (authUser?.gender != 'Female') leaveTypes.removeWhere((t) => t.contains('Maternity'));
-    if (authUser?.gender != 'Male') leaveTypes.removeWhere((t) => t.contains('Paternity'));
-    if (!widget.isTour) {
-      leaveTypes.removeWhere((t) => t.toLowerCase().contains('tour'));
-    }
+    final userGender = authUser?.gender?.toLowerCase();
+    final List<String> leaveTypes = globalLeaveProvider.policies.where((p) {
+      if (widget.isTour != p.isTour) return false;
+      final policyGender = p.gender?.trim().toLowerCase();
+      if (policyGender != null && policyGender.isNotEmpty && policyGender != 'all' && userGender != null && userGender.isNotEmpty) {
+        return policyGender == userGender;
+      }
+      return true;
+    }).map((p) => p.title).toList();
     if (_selectedLeaveType == null && leaveTypes.isNotEmpty) {
-      _selectedLeaveType = widget.isTour ? 'Tour' : leaveTypes.first;
+      _selectedLeaveType = leaveTypes.first;
     }
 
     return GestureDetector(
@@ -2235,44 +2155,51 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
                   if (!widget.isTour)
                     _buildLeaveTypeDropdown(leaveTypes, globalLeaveProvider),
                   if (!widget.isTour && _selectedLeaveType == 'Casual Leave') _buildHalfDayToggle(globalLeaveProvider),
-                  if (!widget.isTour && _selectedLeaveType == 'Maternity Leave') _buildMiscarriageToggle(),
-                  if (!widget.isTour && _selectedLeaveType == 'Paternity Leave') _buildDeliveryDatePicker(),
-                  if (!widget.isTour && _selectedLeaveType == 'Compensatory Leave') _buildLogDutyButton(provider),
-                  Builder(
-                    builder: (context) {
-                      final hasPending = provider.compOffCredits.any((c) => c.status == 'pending');
-                      final hasApproved = provider.compOffCredits.any((c) => c.status == 'approved');
-                      bool isStep2Enabled = true;
-                      
-                      if (!widget.isTour && _selectedLeaveType == 'Compensatory Leave') {
-                        isStep2Enabled = hasApproved && !hasPending;
-                      }
-
-                      return IgnorePointer(
-                        ignoring: !isStep2Enabled,
-                        child: Opacity(
-                          opacity: isStep2Enabled ? 1.0 : 0.5,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (_selectedLeaveType != 'Paternity Leave') _buildDatePickers(globalLeaveProvider),
-                              _buildUploadSection(),
-                              _buildDurationDisplay(provider, globalLeaveProvider),
-                              _buildReasonField(),
-                              SizedBox(height: 24.h),
-                              _buildSubmitButton(provider, globalLeaveProvider, isEnabled: isStep2Enabled),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                  _buildDatePickers(globalLeaveProvider),
+                  if (!widget.isTour && _isCasualLeave(globalLeaveProvider)) _buildPrefixSuffixSection(),
+                  if (!widget.isTour && _isChildCareLeave(globalLeaveProvider)) _buildChildCareSection(),
+                  _buildLeavingHqSection(globalLeaveProvider),
+                  if (widget.isTour) _buildTourAdvanceSection(),
+                  _buildUploadSection(),
+                  _buildDurationDisplay(provider, globalLeaveProvider),
+                  _buildReasonField(),
+                  SizedBox(height: 24.h),
+                  _buildSubmitButton(provider, globalLeaveProvider, isEnabled: true),
                 ],
               ),
             ),
           ],
         ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCupertinoOptionPicker({
+    required String title,
+    required List<Map<String, String>> options,
+    required ValueChanged<String> onSelected,
+  }) async {
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: Text(title),
+        actions: options
+            .map(
+              (opt) => CupertinoActionSheetAction(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onSelected(opt['value'] ?? '');
+                },
+                child: Text(opt['label'] ?? ''),
+              ),
+            )
+            .toList(),
+        cancelButton: CupertinoActionSheetAction(
+          isDestructiveAction: true,
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
         ),
       ),
     );
@@ -2294,81 +2221,975 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
         ],
       );
     }
-    final safeValue = leaveTypes.contains(_selectedLeaveType) ? _selectedLeaveType : leaveTypes.first;
+    final safeValue = leaveTypes.contains(_selectedLeaveType) ? _selectedLeaveType! : leaveTypes.first;
+    void onTypeChanged(String? value) {
+      if (value == null) return;
+      setState(() {
+        _selectedLeaveType = value;
+        _isToDateSelected = false;
+        if (_selectedLeaveType != 'Casual Leave') {
+          _isHalfDay = false;
+          _showPrefixSuffix = false;
+          _prefixFromDate = null;
+          _prefixToDate = null;
+          _suffixFromDate = null;
+          _suffixToDate = null;
+        }
+        final pol = _getSelectedPolicy(global);
+        _isLeavingHq = (pol?.id == '18');
+        _apiCalculatedDays = null;
+      });
+      _fetchServerCalculatedDays(global);
+    }
+
+    LeavePolicy? policyFor(String title) {
+      try {
+        return global.policies.firstWhere((p) => p.title == title || p.id == title);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final selectedPolicy = policyFor(safeValue);
+    final selectedRemaining = selectedPolicy != null ? (selectedPolicy.totalDays - selectedPolicy.usedDays) : 0;
+
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Leave Type', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
       SizedBox(height: 6.h),
-      Container(
-        padding: EdgeInsets.symmetric(horizontal: 12.w),
-        decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: safeValue, isExpanded: true, items: leaveTypes.map((type) => DropdownMenuItem(value: type, child: Text(type, style: GoogleFonts.poppins(fontSize: 14.sp, color: AppColors.textPrimary)))).toList(),
-              onChanged: (value) {
-                setState(() {
-                  _selectedLeaveType = value;
-                  _isMiscarriage = false;
-                  _isToDateSelected = (_selectedLeaveType == 'Maternity Leave' || _selectedLeaveType == 'Paternity Leave');
-                  if (_selectedLeaveType == 'Maternity Leave') _toDate = _fromDate.add(const Duration(days: 179));
-                  if (_selectedLeaveType == 'Paternity Leave') _toDate = _fromDate.add(const Duration(days: 14));
-                  if (_selectedLeaveType == 'Compensatory Leave' || _selectedLeaveType == 'Commuted Leave' || _selectedLeaveType == 'Half Pay Leave' || _selectedLeaveType == 'Earned Leave' || _selectedLeaveType == 'Maternity Leave' || _selectedLeaveType == 'Paternity Leave') {
-                    _isHalfDay = false;
-                  }
-                  _apiCalculatedDays = null;
-                });
-                _fetchServerCalculatedDays(global);
-              },
+      if (_isIOS)
+        GestureDetector(
+          onTap: () => _showCupertinoOptionPicker(
+            title: 'Select Leave Type',
+            options: leaveTypes.map((t) {
+              final pol = policyFor(t);
+              final rem = pol != null ? (pol.totalDays - pol.usedDays) : 0;
+              final label = (pol != null && pol.totalDays > 0) ? '$t ($rem left)' : t;
+              return {'value': t, 'label': label};
+            }).toList(),
+            onSelected: onTypeChanged,
+          ),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(6.r),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8.r),
+                  ),
+                  child: Icon(CupertinoIcons.calendar_today, size: 16.sp, color: AppColors.primary),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    safeValue,
+                    style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (selectedPolicy != null && selectedPolicy.totalDays > 0) ...[
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20.r),
+                    ),
+                    child: Text(
+                      '$selectedRemaining left',
+                      style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppColors.primary),
+                    ),
+                  ),
+                  SizedBox(width: 6.w),
+                ],
+                Icon(CupertinoIcons.chevron_up_chevron_down, size: 16.sp, color: AppColors.textSecondary),
+              ],
+            ),
+          ),
+        )
+      else
+        GestureDetector(
+          onTap: () {
+            showModalBottomSheet<void>(
+              context: context,
+              backgroundColor: Colors.white,
+              isScrollControlled: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+              ),
+              builder: (ctx) => SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 36.w,
+                        height: 4.h,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2.r),
+                        ),
+                      ),
+                      SizedBox(height: 12.h),
+                      Text(
+                        'Select Leave Type',
+                        style: GoogleFonts.poppins(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: 12.h),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.55),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: leaveTypes.length,
+                          separatorBuilder: (_, __) => SizedBox(height: 8.h),
+                          itemBuilder: (_, index) {
+                            final type = leaveTypes[index];
+                            final pol = policyFor(type);
+                            final rem = pol != null ? (pol.totalDays - pol.usedDays) : 0;
+                            final isSelected = type == safeValue;
+                            return InkWell(
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                onTypeChanged(type);
+                              },
+                              borderRadius: BorderRadius.circular(12.r),
+                              child: Container(
+                                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
+                                    colors: isSelected
+                                        ? const [Color(0xFFF2F7FF), Color(0xFFD8EAFF)]
+                                        : const [Colors.white, Color(0xFFEEF5FF)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12.r),
+                                  border: Border.all(
+                                    color: isSelected ? AppColors.primary : AppColors.primary.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        type,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14.sp,
+                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (pol != null && pol.totalDays > 0)
+                                      Container(
+                                        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                                        decoration: BoxDecoration(
+                                          color: (rem > 0 ? AppColors.success : AppColors.error).withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(20.r),
+                                        ),
+                                        child: Text(
+                                          '$rem left',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 11.sp,
+                                            fontWeight: FontWeight.w600,
+                                            color: rem > 0 ? AppColors.success : AppColors.error,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(6.r),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8.r),
+                  ),
+                  child: Icon(Icons.event_note_rounded, size: 16.sp, color: AppColors.primary),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    safeValue,
+                    style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (selectedPolicy != null && selectedPolicy.totalDays > 0) ...[
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20.r),
+                    ),
+                    child: Text(
+                      '$selectedRemaining left',
+                      style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppColors.primary),
+                    ),
+                  ),
+                  SizedBox(width: 6.w),
+                ],
+                Icon(Icons.keyboard_arrow_down_rounded, size: 22.sp, color: AppColors.primary),
+              ],
+            ),
           ),
         ),
-      ),
     ]);
   }
 
-  Widget _buildHalfDayToggle(LeaveProvider global) => Padding(
-    padding: EdgeInsets.only(top: 12.h),
-    child: Row(
-      children: [
-        SizedBox(
-          height: 24.w,
-          width: 24.w,
-          child: Checkbox(
-            value: _isHalfDay,
-            activeColor: AppColors.primary,
-            onChanged: (v) {
-              setState(() {
-                _isHalfDay = v ?? false;
-                if (_isHalfDay) _toDate = _fromDate;
-                _apiCalculatedDays = null;
-              });
-              _fetchServerCalculatedDays(global);
-            },
-          ),
+  Widget _buildHalfDayToggle(LeaveProvider global) {
+    void onToggle(bool v) {
+      setState(() {
+        _isHalfDay = v;
+        if (_isHalfDay) _toDate = _fromDate;
+        _apiCalculatedDays = null;
+      });
+      _fetchServerCalculatedDays(global);
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(top: 12.h),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceVariant,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(color: _isHalfDay ? AppColors.primary.withValues(alpha: 0.35) : AppColors.border),
         ),
-        SizedBox(width: 8.w),
-        Text('Half Day', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w500)),
-        if (_isHalfDay) ...[
-          SizedBox(width: 20.w),
-          Expanded(
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 10.w),
-              decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(8.r), border: Border.all(color: AppColors.border)),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _halfDaySession,
-                  isDense: true,
-                  items: ['Forenoon', 'Afternoon'].map((s) => DropdownMenuItem(value: s, child: Text(s, style: GoogleFonts.poppins(fontSize: 12.sp)))).toList(),
-                  onChanged: (v) => setState(() => _halfDaySession = v!),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Icon(Icons.timelapse_rounded, size: 18.sp, color: _isHalfDay ? AppColors.primary : AppColors.textSecondary),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    'Half Day Leave',
+                    style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
                 ),
+                Transform.scale(
+                  scale: 0.8,
+                  child: Switch.adaptive(
+                    value: _isHalfDay,
+                    activeColor: AppColors.primary,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: onToggle,
+                  ),
+                ),
+              ],
+            ),
+            if (_isHalfDay) ...[
+              SizedBox(height: 8.h),
+              _isIOS
+                  ? GestureDetector(
+                      onTap: () => _showCupertinoOptionPicker(
+                        title: 'Select Half Day Session',
+                        options: const [
+                          {'value': 'Forenoon', 'label': 'Forenoon'},
+                          {'value': 'Afternoon', 'label': 'Afternoon'},
+                        ],
+                        onSelected: (v) => setState(() => _halfDaySession = v),
+                      ),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8.r), border: Border.all(color: AppColors.border)),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(_halfDaySession, style: GoogleFonts.poppins(fontSize: 12.5.sp, fontWeight: FontWeight.w500))),
+                            Icon(CupertinoIcons.chevron_up_chevron_down, size: 14.sp, color: AppColors.textSecondary),
+                          ],
+                        ),
+                      ),
+                    )
+                  : GestureDetector(
+                      onTap: () {
+                        const sessions = ['Forenoon', 'Afternoon'];
+                        showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+                          ),
+                          builder: (ctx) => SafeArea(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 36.w,
+                                    height: 4.h,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.border,
+                                      borderRadius: BorderRadius.circular(2.r),
+                                    ),
+                                  ),
+                                  SizedBox(height: 12.h),
+                                  Text(
+                                    'Select Half Day Session',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 12.h),
+                                  ...sessions.map((session) {
+                                    final isSelected = session == _halfDaySession;
+                                    return Padding(
+                                      padding: EdgeInsets.only(bottom: 8.h),
+                                      child: InkWell(
+                                        onTap: () {
+                                          Navigator.pop(ctx);
+                                          setState(() => _halfDaySession = session);
+                                        },
+                                        borderRadius: BorderRadius.circular(12.r),
+                                        child: Container(
+                                          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.centerLeft,
+                                              end: Alignment.centerRight,
+                                              colors: isSelected
+                                                  ? const [Color(0xFFF2F7FF), Color(0xFFD8EAFF)]
+                                                  : const [Colors.white, Color(0xFFEEF5FF)],
+                                            ),
+                                            borderRadius: BorderRadius.circular(12.r),
+                                            border: Border.all(
+                                              color: isSelected ? AppColors.primary : AppColors.primary.withValues(alpha: 0.16),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  session,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 14.sp,
+                                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10.r),
+                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(5.r),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(7.r),
+                              ),
+                              child: Icon(Icons.schedule_rounded, size: 15.sp, color: AppColors.primary),
+                            ),
+                            SizedBox(width: 10.w),
+                            Expanded(
+                              child: Text(
+                                _halfDaySession,
+                                style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                              ),
+                            ),
+                            Icon(Icons.keyboard_arrow_down_rounded, size: 20.sp, color: AppColors.primary),
+                          ],
+                        ),
+                      ),
+                    ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+  bool _isCasualLeave(LeaveProvider global) {
+    final p = _getSelectedPolicy(global);
+    return p?.id == '1' || (_selectedLeaveType?.toLowerCase() == 'casual leave');
+  }
+
+  bool _isChildCareLeave(LeaveProvider global) {
+    final p = _getSelectedPolicy(global);
+    return p?.id == '11' || (_selectedLeaveType?.toLowerCase().contains('child care') == true);
+  }
+
+  bool _isLeavingHqMandatory(LeaveProvider global) {
+    final p = _getSelectedPolicy(global);
+    return p?.id == '18';
+  }
+
+  Widget _buildPrefixSuffixSection() {
+    return Padding(
+      padding: EdgeInsets.only(top: 12.h),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.surfaceVariant,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              onTap: () => setState(() => _showPrefixSuffix = !_showPrefixSuffix),
+              borderRadius: BorderRadius.circular(12.r),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                child: Row(
+                  children: [
+                    Icon(Icons.date_range_rounded, size: 18.sp, color: AppColors.primary),
+                    SizedBox(width: 8.w),
+                    Expanded(
+                      child: Text(
+                        'Prefix / Suffix Holidays (Optional)',
+                        style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                      ),
+                    ),
+                    Icon(_showPrefixSuffix ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppColors.textSecondary),
+                  ],
+                ),
+              ),
+            ),
+            if (_showPrefixSuffix)
+              Padding(
+                padding: EdgeInsets.fromLTRB(12.w, 0, 12.w, 12.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Prefix Holiday (Before From Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                    SizedBox(height: 6.h),
+                    Row(
+                      children: [
+                        Expanded(child: _buildOptionalDateTile('Prefix From', _prefixFromDate, (d) => setState(() => _prefixFromDate = d), () => setState(() => _prefixFromDate = null))),
+                        SizedBox(width: 8.w),
+                        Expanded(child: _buildOptionalDateTile('Prefix To', _prefixToDate, (d) => setState(() => _prefixToDate = d), () => setState(() => _prefixToDate = null))),
+                      ],
+                    ),
+                    SizedBox(height: 10.h),
+                    Text('Suffix Holiday (After To Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                    SizedBox(height: 6.h),
+                    Row(
+                      children: [
+                        Expanded(child: _buildOptionalDateTile('Suffix From', _suffixFromDate, (d) => setState(() => _suffixFromDate = d), () => setState(() => _suffixFromDate = null))),
+                        SizedBox(width: 8.w),
+                        Expanded(child: _buildOptionalDateTile('Suffix To', _suffixToDate, (d) => setState(() => _suffixToDate = d), () => setState(() => _suffixToDate = null))),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOptionalDateTile(String label, DateTime? value, ValueChanged<DateTime> onPicked, VoidCallback onClear) {
+    return GestureDetector(
+      onTap: () async {
+        final picked = await AppHelpers.showAdaptiveDatePicker(
+          context,
+          initialDate: value ?? _fromDate,
+          firstDate: DateTime.now().subtract(const Duration(days: 365)),
+          lastDate: DateTime.now().add(const Duration(days: 365)),
+        );
+        if (picked != null && mounted) onPicked(picked);
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 10.h),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8.r), border: Border.all(color: AppColors.border)),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                value == null ? label : DateFormat('dd MMM yyyy').format(value),
+                style: GoogleFonts.poppins(fontSize: 11.sp, color: value == null ? AppColors.textTertiary : AppColors.textPrimary),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (value != null)
+              GestureDetector(
+                onTap: onClear,
+                child: Icon(Icons.close_rounded, size: 14.sp, color: AppColors.textSecondary),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChildCareSection() {
+    return Padding(
+      padding: EdgeInsets.only(top: 14.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Child Care Leave Details', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+          SizedBox(height: 8.h),
+          TextFormField(
+            controller: _childNameController,
+            decoration: InputDecoration(
+              labelText: 'Child Name *',
+              filled: true,
+              fillColor: AppColors.surfaceVariant,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.border)),
+            ),
+            validator: (v) => (v == null || v.trim().isEmpty) ? 'Child name is required' : null,
+          ),
+          SizedBox(height: 10.h),
+          GestureDetector(
+            onTap: () async {
+              final picked = await AppHelpers.showAdaptiveDatePicker(
+                context,
+                initialDate: _childBirthDate ?? DateTime.now().subtract(const Duration(days: 365)),
+                firstDate: DateTime(2000),
+                lastDate: DateTime.now(),
+              );
+              if (picked != null && mounted) setState(() => _childBirthDate = picked);
+            },
+            child: Container(
+              padding: EdgeInsets.all(14.r),
+              decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)),
+              child: Row(
+                children: [
+                  Icon(Icons.cake_rounded, size: 18.sp, color: AppColors.primary),
+                  SizedBox(width: 12.w),
+                  Text(
+                    _childBirthDate == null ? 'Select Child Birthdate *' : 'Birthdate: ${DateFormat('dd MMM yyyy').format(_childBirthDate!)}',
+                    style: GoogleFonts.poppins(fontSize: 13.sp, color: _childBirthDate == null ? AppColors.textTertiary : AppColors.textPrimary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(height: 10.h),
+          GestureDetector(
+            onTap: () async {
+              try {
+                final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'png', 'jpeg']);
+                if (!mounted) return;
+                if (r != null && r.files.isNotEmpty) {
+                  setState(() {
+                    _birthFileName = r.files.single.name;
+                    _birthFilePath = r.files.single.path;
+                  });
+                }
+              } catch (e) {
+                if (mounted) AppHelpers.showError(context, PermissionService().classifyMediaException(e));
+              }
+            },
+            child: Container(
+              padding: EdgeInsets.all(14.r),
+              decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)),
+              child: Row(
+                children: [
+                  Icon(Icons.upload_file_rounded, size: 18.sp, color: AppColors.primary),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Text(
+                      _birthFileName ?? 'Upload Birth Certificate (Optional)',
+                      style: GoogleFonts.poppins(fontSize: 12.sp, color: _birthFileName == null ? AppColors.textTertiary : AppColors.textPrimary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
-      ],
-    ),
-  );
-  Widget _buildMiscarriageToggle() => Padding(padding: EdgeInsets.only(top: 12.h), child: Row(children: [Checkbox(value: _isMiscarriage, activeColor: AppColors.secondary, onChanged: (v) => setState(() { _isMiscarriage = v ?? false; _toDate = _fromDate.add(Duration(days: _isMiscarriage ? 44 : 179)); })), SizedBox(width: 8.w), Text('Case of Miscarriage/Abortion (Max 45 Days)', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w500))]));
+      ),
+    );
+  }
 
-  Widget _buildDeliveryDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(height: 14.h), Text('Date of Delivery', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 6.h), GestureDetector(onTap: () async { final p = await AppHelpers.showAdaptiveDatePicker(context, initialDate: _deliveryDate ?? DateTime.now(), firstDate: DateTime.now().subtract(const Duration(days: 200)), lastDate: DateTime.now().add(const Duration(days: 30))); if (!mounted) return; if (p != null) setState(() { _deliveryDate = p; _fromDate = p; _toDate = p.add(const Duration(days: 14)); _isToDateSelected = true; }); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.event_available_rounded, size: 18.sp, color: AppColors.accent), SizedBox(width: 12.w), Text(_deliveryDate == null ? 'Select Delivery Date' : DateFormat('dd MMM yyyy').format(_deliveryDate!), style: GoogleFonts.poppins(fontSize: 13.sp))])) )]);
+  Widget _buildLeavingHqSection(LeaveProvider global) {
+    final mandatory = _isLeavingHqMandatory(global);
+    final active = mandatory || _isLeavingHq;
+    return Padding(
+      padding: EdgeInsets.only(top: 12.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(color: active ? AppColors.primary.withValues(alpha: 0.35) : AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.location_on_outlined, size: 18.sp, color: active ? AppColors.primary : AppColors.textSecondary),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    'Leaving Headquarter (HQ)?',
+                    style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
+                ),
+                Transform.scale(
+                  scale: 0.8,
+                  child: Switch.adaptive(
+                    value: active,
+                    activeColor: AppColors.primary,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: mandatory ? null : (v) => setState(() => _isLeavingHq = v),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (active) ...[
+            SizedBox(height: 10.h),
+            TextFormField(
+              controller: _leavingLocationController,
+              decoration: InputDecoration(
+                labelText: 'Leaving Location *',
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.border)),
+              ),
+              validator: (v) => (active && (v == null || v.trim().isEmpty)) ? 'Leaving location is required' : null,
+            ),
+            SizedBox(height: 10.h),
+            TextFormField(
+              controller: _alternatePhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: 'Alternate Phone Number *',
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.border)),
+              ),
+              validator: (v) => (active && (v == null || v.trim().isEmpty)) ? 'Alternate phone number is required' : null,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _loadZones() async {
+    setState(() => _isLoadingZones = true);
+    try {
+      final res = await ApiService().getZones(all: true);
+      final dynamic rawList = res['zones'] ?? res['data'] ?? (res is List ? res : []);
+      if (rawList is List && mounted) {
+        setState(() {
+          _zones = rawList
+              .whereType<Map>()
+              .map((z) => {
+                    'id': (z['id'] ?? z['zone_id'] ?? '').toString(),
+                    'name': (z['name'] ?? z['zone_name'] ?? z['title'] ?? '').toString(),
+                  })
+              .where((z) => z['id']!.isNotEmpty && z['name']!.isNotEmpty)
+              .toList();
+          if (_zones.isNotEmpty && _tourSecondaryZoneId == null) {
+            _tourSecondaryZoneId = _zones.first['id'];
+          }
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isLoadingZones = false);
+    }
+  }
+
+  Widget _buildTourAdvanceSection() {
+    return Padding(
+      padding: EdgeInsets.only(top: 14.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextFormField(
+            controller: _tourAdvanceController,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Tour Advance Amount (Optional)',
+              prefixText: '₹ ',
+              filled: true,
+              fillColor: AppColors.surfaceVariant,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.border)),
+            ),
+          ),
+          SizedBox(height: 12.h),
+          Text('Tour Responsibility Scope', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+          SizedBox(height: 6.h),
+          if (_isIOS)
+            SizedBox(
+              width: double.infinity,
+              child: CupertinoSlidingSegmentedControl<String>(
+                groupValue: _tourScope,
+                children: const {
+                  'primary': Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Primary')),
+                  'secondary': Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Secondary')),
+                },
+                onValueChanged: (v) {
+                  if (v != null) setState(() => _tourScope = v);
+                },
+              ),
+            )
+          else
+            Container(
+              height: 44.h,
+              padding: EdgeInsets.all(4.r),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF2F6FC),
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)),
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final pillWidth = constraints.maxWidth / 2;
+                  return Stack(
+                    children: [
+                      AnimatedAlign(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        alignment: _tourScope == 'primary' ? Alignment.centerLeft : Alignment.centerRight,
+                        child: Container(
+                          width: pillWidth,
+                          height: double.infinity,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C3AED),
+                            borderRadius: BorderRadius.circular(9.r),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF7C3AED).withValues(alpha: 0.25),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: ['primary', 'secondary'].map((scope) {
+                          final isSelected = _tourScope == scope;
+                          final label = scope == 'primary' ? 'Primary' : 'Secondary';
+                          return Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (_tourScope != scope) {
+                                  setState(() => _tourScope = scope);
+                                }
+                              },
+                              child: Center(
+                                child: AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 180),
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13.sp,
+                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                                  ),
+                                  child: Text(label),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          if (_tourScope == 'secondary') ...[
+            SizedBox(height: 10.h),
+            if (_isLoadingZones)
+              const LinearProgressIndicator()
+            else if (_zones.isNotEmpty)
+              _isIOS
+                  ? GestureDetector(
+                      onTap: () => _showCupertinoOptionPicker(
+                        title: 'Select Secondary Zone',
+                        options: _zones.map((z) => {'value': z['id'] ?? '', 'label': z['name'] ?? ''}).toList(),
+                        onSelected: (v) => setState(() => _tourSecondaryZoneId = v),
+                      ),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 14.h),
+                        decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _zones.firstWhere((z) => z['id'] == _tourSecondaryZoneId, orElse: () => _zones.first)['name'] ?? 'Secondary Zone',
+                                style: GoogleFonts.poppins(fontSize: 13.sp, color: AppColors.textPrimary),
+                              ),
+                            ),
+                            Icon(CupertinoIcons.chevron_up_chevron_down, size: 16.sp, color: AppColors.textSecondary),
+                          ],
+                        ),
+                      ),
+                    )
+                  : GestureDetector(
+                      onTap: () {
+                        final currentId = _zones.any((z) => z['id'] == _tourSecondaryZoneId) ? _tourSecondaryZoneId : _zones.first['id'];
+                        showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: Colors.white,
+                          isScrollControlled: true,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+                          ),
+                          builder: (ctx) => SafeArea(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 36.w,
+                                    height: 4.h,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.border,
+                                      borderRadius: BorderRadius.circular(2.r),
+                                    ),
+                                  ),
+                                  SizedBox(height: 12.h),
+                                  Text(
+                                    'Select Secondary Zone',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 12.h),
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.5),
+                                    child: ListView.separated(
+                                      shrinkWrap: true,
+                                      itemCount: _zones.length,
+                                      separatorBuilder: (_, __) => SizedBox(height: 8.h),
+                                      itemBuilder: (_, index) {
+                                        final z = _zones[index];
+                                        final isSelected = z['id'] == currentId;
+                                        return InkWell(
+                                          onTap: () {
+                                            Navigator.pop(ctx);
+                                            setState(() => _tourSecondaryZoneId = z['id']);
+                                          },
+                                          borderRadius: BorderRadius.circular(12.r),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment.centerLeft,
+                                                end: Alignment.centerRight,
+                                                colors: isSelected
+                                                    ? const [Color(0xFFF2F7FF), Color(0xFFD8EAFF)]
+                                                    : const [Colors.white, Color(0xFFEEF5FF)],
+                                              ),
+                                              borderRadius: BorderRadius.circular(12.r),
+                                              border: Border.all(
+                                                color: isSelected ? AppColors.primary : AppColors.primary.withValues(alpha: 0.16),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    z['name'] ?? '',
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 14.sp,
+                                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(6.r),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8.r),
+                              ),
+                              child: Icon(Icons.map_outlined, size: 16.sp, color: AppColors.primary),
+                            ),
+                            SizedBox(width: 10.w),
+                            Expanded(
+                              child: Text(
+                                _zones.firstWhere((z) => z['id'] == _tourSecondaryZoneId, orElse: () => _zones.first)['name'] ?? 'Secondary Zone',
+                                style: GoogleFonts.poppins(fontSize: 13.5.sp, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Icon(Icons.keyboard_arrow_down_rounded, size: 22.sp, color: AppColors.primary),
+                          ],
+                        ),
+                      ),
+                    ),
+          ],
+        ],
+      ),
+    );
+  }
 
   bool _canBackdateCurrentLeave() {
     final globalLeaveProvider = Provider.of<LeaveProvider>(context, listen: false);
@@ -2404,11 +3225,10 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
       final currentPolicy = globalLeaveProvider.policies.firstWhere(
         (p) => p.title == _selectedLeaveType || p.id == _selectedLeaveType,
       );
-      if (currentPolicy.documentMandate) return true;
-    } catch (_) {}
-    return (_selectedLeaveType == 'Commuted Leave' ||
-        _selectedLeaveType == 'Maternity Leave' ||
-        _selectedLeaveType == 'Paternity Leave');
+      return currentPolicy.documentMandate;
+    } catch (_) {
+      return false;
+    }
   }
 
   Widget _buildDatePickers(LeaveProvider global) {
@@ -2786,193 +3606,6 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     ),
   );
 
-  Widget _buildLogDutyButton(EmployeeLeaveProvider provider) {
-    final approvedCredits = provider.compOffCredits.where((c) => c.status == 'approved').toList();
-    final pendingCredits = provider.compOffCredits.where((c) => c.status == 'pending').toList();
-    final isLimitReached = provider.isCompOffLimitReached;
-    final reportsDone = provider.compOffReportsThisMonth;
-    final reportsRemaining = 2 - reportsDone;
-    
-    return Padding(
-      padding: EdgeInsets.only(top: 16.h),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (pendingCredits.isNotEmpty) ...[
-            Text(
-              'Pending for Review',
-              style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w700, color: Colors.orange[800]),
-            ),
-            SizedBox(height: 8.h),
-            ...pendingCredits.map((c) => Container(
-              margin: EdgeInsets.only(bottom: 8.h),
-              padding: EdgeInsets.all(12.r),
-              decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.05),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: Colors.orange.withOpacity(0.3)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(6.r),
-                    decoration: BoxDecoration(color: Colors.orange.withOpacity(0.1), shape: BoxShape.circle),
-                    child: Icon(Icons.hourglass_top_rounded, color: Colors.orange[800], size: 14.sp),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Duty: ${c.dutyDate}', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600)),
-                        Text('Waiting for admin review...', style: GoogleFonts.poppins(fontSize: 9.sp, color: AppColors.textSecondary, fontStyle: FontStyle.italic)),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
-                    decoration: BoxDecoration(color: Colors.orange[100], borderRadius: BorderRadius.circular(8.r)),
-                    child: Text('PENDING', style: GoogleFonts.poppins(fontSize: 8.sp, fontWeight: FontWeight.w700, color: Colors.orange[900])),
-                  ),
-                ],
-              ),
-            )).toList(),
-            Container(
-              margin: EdgeInsets.only(bottom: 16.h),
-              padding: EdgeInsets.all(10.r),
-              decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: Colors.orange.withOpacity(0.5)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.info_rounded, color: Colors.orange[800], size: 18.sp),
-                  SizedBox(width: 10.w),
-                  Expanded(
-                    child: Text(
-                      'your holiday report succsfulyy submited please waiting for admin rreview',
-                      style: GoogleFonts.poppins(
-                        fontSize: 11.sp, 
-                        fontWeight: FontWeight.w600, 
-                        color: Colors.orange[900],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (approvedCredits.isNotEmpty) ...[
-            Text(
-              'Available Approved Credits',
-              style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w700, color: AppColors.success),
-            ),
-            SizedBox(height: 8.h),
-            ...approvedCredits.map((c) => Container(
-              margin: EdgeInsets.only(bottom: 8.h),
-              padding: EdgeInsets.all(12.r),
-              decoration: BoxDecoration(
-                color: AppColors.success.withOpacity(0.05),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(color: AppColors.success.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.all(6.r),
-                    decoration: BoxDecoration(color: AppColors.success.withOpacity(0.1), shape: BoxShape.circle),
-                    child: Icon(Icons.verified_rounded, color: AppColors.success, size: 14.sp),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Duty: ${c.dutyDate}${c.duration != null ? ' (${c.duration})' : ''}', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600)),
-                        Text(c.reason, style: GoogleFonts.poppins(fontSize: 9.sp, color: AppColors.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('Valid Until', style: GoogleFonts.poppins(fontSize: 8.sp, color: AppColors.textHint)),
-                      Text(c.expiryDate, style: GoogleFonts.poppins(fontSize: 9.sp, fontWeight: FontWeight.w600, color: AppColors.error)),
-                    ],
-                  ),
-                ],
-              ),
-            )).toList(),
-            SizedBox(height: 8.h),
-          ],
-          Text(
-            'Step 1: Credit your duty (if not listed above)',
-            style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-          ),
-          SizedBox(height: 8.h),
-          OutlinedButton.icon(
-            onPressed: (isLimitReached || pendingCredits.isNotEmpty) ? null : () => showModalBottomSheet(
-              context: context, 
-              isScrollControlled: true, 
-              backgroundColor: Colors.transparent, 
-              sheetAnimationStyle: AnimationStyle.noAnimation,
-              builder: (ctx) => ChangeNotifierProvider.value(
-                value: provider, 
-                child: const LogHolidayDutySheet()
-              )
-            ),
-            icon: Icon(Icons.history_edu_rounded, size: 16.sp, color: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.grey : AppColors.primary),
-            label: Text('Submit Holiday Duty Report', style: GoogleFonts.poppins(fontSize: 13.sp, fontWeight: FontWeight.w600)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.grey : AppColors.primary,
-              side: BorderSide(color: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.grey : AppColors.primary, width: 1.5),
-              minimumSize: Size(double.infinity, 44.h),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
-              backgroundColor: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.grey.withOpacity(0.1) : AppColors.primary.withOpacity(0.05),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.only(top: 10.h, left: 4.w),
-            child: Row(
-              children: [
-                Icon(
-                  (isLimitReached || pendingCredits.isNotEmpty) ? Icons.info_outline : Icons.tips_and_updates_outlined, 
-                  size: 14.sp, 
-                  color: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.red : AppColors.textTertiary
-                ),
-                SizedBox(width: 6.w),
-                Text(
-                  isLimitReached 
-                    ? 'You completed 2 times holiday report for this month'
-                    : pendingCredits.isNotEmpty 
-                      ? 'Waiting for admin approval' 
-                      : 'Note: Max 2 reports/month ($reportsRemaining remaining)',
-                  style: GoogleFonts.poppins(
-                    fontSize: 11.sp, 
-                    color: (isLimitReached || pendingCredits.isNotEmpty) ? Colors.red : AppColors.textTertiary, 
-                    fontWeight: FontWeight.w500
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: 16.h),
-          Text(
-            'Step 2: Select the leave dates below',
-            style: GoogleFonts.poppins(
-              fontSize: 12.sp, 
-              fontWeight: FontWeight.w600, 
-              color: (_selectedLeaveType == 'Compensatory Leave' && (pendingCredits.isNotEmpty || approvedCredits.isEmpty))
-                ? Colors.grey
-                : AppColors.textSecondary
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSubmitButton(EmployeeLeaveProvider provider, LeaveProvider globalLeaveProvider, {bool isEnabled = true}) {
     final submitColor = widget.isTour ? const Color(0xFF7C3AED) : AppColors.primary;
     return SizedBox(
@@ -3019,37 +3652,68 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
             if (activeError != null) { _showPolicyAlert(context, activeError); return; }
 
             if (!widget.isTour) {
-              // 3. Casual Leave
-              final clError = _validateCasualLeaveRules(_fromDate, effectiveToDate, provider.requests, provider, globalLeaveProvider);
-              if (clError != null) { _showPolicyAlert(context, clError); return; }
+              final currentPolicy = _getSelectedPolicy(globalLeaveProvider);
+              if (currentPolicy != null) {
+                final double minAllowedDays = _isHalfDay
+                    ? (currentPolicy.minAllowed < 0.5 ? currentPolicy.minAllowed.toDouble() : 0.5)
+                    : currentPolicy.minAllowed.toDouble();
+                if (currentPolicy.minAllowed > 0 && days < minAllowedDays) {
+                  _showPolicyAlert(context, 'Minimum $minAllowedDays day(s) required for ${currentPolicy.title} as per backend policy.');
+                  return;
+                }
+                if (currentPolicy.maxAllowed > 0 && days > currentPolicy.maxAllowed) {
+                  _showPolicyAlert(context, 'Maximum ${currentPolicy.maxAllowed} day(s) allowed for ${currentPolicy.title} as per backend policy.');
+                  return;
+                }
+                final remaining = currentPolicy.totalDays - currentPolicy.usedDays;
+                if (currentPolicy.totalDays > 0 && days > remaining) {
+                  _showPolicyAlert(context, 'Insufficient ${currentPolicy.title} balance. Available: $remaining day(s), Requested: $days day(s).');
+                  return;
+                }
+              }
 
-              // 4. Commuted Leave
-              final commError = _validateCommutedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
-              if (commError != null) { _showPolicyAlert(context, commError); return; }
+              // Prefix / Suffix validation
+              if (_isCasualLeave(globalLeaveProvider)) {
+                if ((_prefixFromDate != null && _prefixToDate == null) || (_prefixFromDate == null && _prefixToDate != null)) {
+                  _showPolicyAlert(context, 'Please select both Prefix From and Prefix To dates.');
+                  return;
+                }
+                if (_prefixFromDate != null && _prefixToDate != null) {
+                  if (_prefixFromDate!.isAfter(_prefixToDate!)) {
+                    _showPolicyAlert(context, 'Prefix From date cannot be after Prefix To date.');
+                    return;
+                  }
+                  if (!_prefixToDate!.isBefore(fromClean)) {
+                    _showPolicyAlert(context, 'Prefix To date must be before Leave From date.');
+                    return;
+                  }
+                }
+                if ((_suffixFromDate != null && _suffixToDate == null) || (_suffixFromDate == null && _suffixToDate != null)) {
+                  _showPolicyAlert(context, 'Please select both Suffix From and Suffix To dates.');
+                  return;
+                }
+                if (_suffixFromDate != null && _suffixToDate != null) {
+                  if (_suffixFromDate!.isAfter(_suffixToDate!)) {
+                    _showPolicyAlert(context, 'Suffix From date cannot be after Suffix To date.');
+                    return;
+                  }
+                  final toClean = DateTime(effectiveToDate.year, effectiveToDate.month, effectiveToDate.day);
+                  if (!_suffixFromDate!.isAfter(toClean)) {
+                    _showPolicyAlert(context, 'Suffix From date must be after Leave To date.');
+                    return;
+                  }
+                }
+              }
 
-              // 5. Half Pay Leave
-              final hplError = _validateHalfPayLeaveRules(_fromDate, effectiveToDate, provider.user, provider.balances, provider.requests);
-              if (hplError != null) { _showPolicyAlert(context, hplError); return; }
+              // CCL Birthdate check
+              if (_isChildCareLeave(globalLeaveProvider) && _childBirthDate == null) {
+                _showPolicyAlert(context, 'Please select Child Birthdate for Child Care Leave.');
+                return;
+              }
 
-              // 6. Earned Leave
-              final elError = _validateEarnedLeaveRules(_fromDate, effectiveToDate, provider.user, provider.requests);
-              if (elError != null) { _showPolicyAlert(context, elError); return; }
-
-              // 7. Maternity Leave
-              final mlError = _validateMaternityLeaveRules(provider.user);
-              if (mlError != null) { _showPolicyAlert(context, mlError); return; }
-
-              // 8. Paternity Leave
-              final plError = _validatePaternityLeaveRules(_fromDate, provider.user);
-              if (plError != null) { _showPolicyAlert(context, plError); return; }
-
-              // 9. Compensatory Leave
-              final compError = _validateCompensatoryLeaveRules(_fromDate, effectiveToDate, provider.compOffCredits);
-              if (compError != null) { _showPolicyAlert(context, compError); return; }
-
-              // Attachment Check
+              // Dynamic Attachment Check from backend document_mandate
               if (_isDocumentMandatory() && _uploadedFileName == null) { 
-                _showPolicyAlert(context, 'Attachment is mandatory.'); 
+                _showPolicyAlert(context, 'Attachment is mandatory for $_selectedLeaveType.'); 
                 return; 
               } 
             }
@@ -3068,6 +3732,8 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
               ).id;
             }
 
+            final bool leavingHqActive = _isLeavingHqMandatory(globalLeaveProvider) || _isLeavingHq;
+            final fmt = DateFormat('yyyy-MM-dd');
             final success = await provider.applyLeave(
               leaveType: selectedPolicyId, 
               leaveTypeTitle: widget.isTour ? 'Tour' : _selectedLeaveType,
@@ -3080,6 +3746,20 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
               halfDaySession: _halfDaySession,
               filePath: _uploadedFilePath,
               fileName: _uploadedFileName,
+              prefixFromDate: _prefixFromDate != null ? fmt.format(_prefixFromDate!) : null,
+              prefixToDate: _prefixToDate != null ? fmt.format(_prefixToDate!) : null,
+              suffixFromDate: _suffixFromDate != null ? fmt.format(_suffixFromDate!) : null,
+              suffixToDate: _suffixToDate != null ? fmt.format(_suffixToDate!) : null,
+              isLeavingHq: leavingHqActive,
+              leavingLocation: leavingHqActive ? _leavingLocationController.text.trim() : null,
+              alternatePhoneNumber: leavingHqActive ? _alternatePhoneController.text.trim() : null,
+              childName: _isChildCareLeave(globalLeaveProvider) ? _childNameController.text.trim() : null,
+              birthdate: (_isChildCareLeave(globalLeaveProvider) && _childBirthDate != null) ? fmt.format(_childBirthDate!) : null,
+              birthAttachmentPath: _isChildCareLeave(globalLeaveProvider) ? _birthFilePath : null,
+              birthAttachmentName: _isChildCareLeave(globalLeaveProvider) ? _birthFileName : null,
+              tourAdvance: widget.isTour && _tourAdvanceController.text.trim().isNotEmpty ? _tourAdvanceController.text.trim() : null,
+              tourResponsibilityScope: widget.isTour ? _tourScope : null,
+              tourSecondaryZoneId: (widget.isTour && _tourScope == 'secondary') ? _tourSecondaryZoneId : null,
               globalProvider: globalLeaveProvider,
             );
 
@@ -3136,7 +3816,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
             ? SizedBox(
                 width: 20,
                 height: 20,
-                child: Platform.isIOS
+                child: (!kIsWeb && Platform.isIOS)
                     ? const CupertinoActivityIndicator(color: Colors.white)
                     : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
               )
@@ -3196,7 +3876,7 @@ class _JoiningReportSheetState extends State<JoiningReportSheet> {
 
   Widget _buildDatePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Actual Joining Date', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { final parsedToDate = _parseFlexibleDate(widget.request.toDate); final now = DateTime.now(); final rawFirstDate = parsedToDate ?? now.subtract(const Duration(days: 30)); final lastDate = now.add(const Duration(days: 7)); final firstDate = rawFirstDate.isAfter(lastDate) ? lastDate : rawFirstDate; final initialDate = _joiningDate.isBefore(firstDate) ? firstDate : (_joiningDate.isAfter(lastDate) ? lastDate : _joiningDate); final p = await AppHelpers.showAdaptiveDatePicker(context, initialDate: initialDate, firstDate: firstDate, lastDate: lastDate); if (!mounted) return; if (p != null) setState(() => _joiningDate = p); }, child: Container(padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: AppColors.border)), child: Row(children: [Icon(Icons.calendar_today_rounded, size: 18.sp, color: AppColors.primary), SizedBox(width: 12.w), Text(DateFormat('dd MMMM yyyy').format(_joiningDate), style: GoogleFonts.poppins(fontSize: 14.sp))])) )]);
   Widget _buildFilePicker() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Fitness Certificate', style: GoogleFonts.poppins(fontSize: 12.sp, fontWeight: FontWeight.w600, color: AppColors.textSecondary)), SizedBox(height: 8.h), GestureDetector(onTap: () async { try { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']); if (!mounted) return; if (r != null && r.files.isNotEmpty) { final picked = r.files.first; if (picked.path == null || picked.path!.isEmpty) { AppHelpers.showError(context, 'Unable to access selected file path. Please choose a local file.'); return; } setState(() => _fitnessFileName = picked.name); } } catch (e) { if (!mounted) return; if (PermissionService().isPermissionDeniedError(e)) { AppHelpers.showPermissionDeniedDialog(context, title: 'Storage Permission Required', message: PermissionService().classifyMediaException(e)); } else { AppHelpers.showError(context, 'Unable to pick file: $e'); } } }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _fitnessFileName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_fitnessFileName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _fitnessFileName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_fitnessFileName ?? 'Upload Certificate', style: GoogleFonts.poppins(fontSize: 13.sp, color: _fitnessFileName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])) )]);
-  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_fitnessFileName == null) { AppHelpers.showError(context, 'Upload certificate first'); return; } setState(() => _isSubmitting = true); try { final ok = await p.submitJoiningReport(requestId: widget.request.id, fitnessCertificate: _fitnessFileName!, joiningDate: _joiningDate); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Leave Closed!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? (Platform.isIOS ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Joining Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
+  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_fitnessFileName == null) { AppHelpers.showError(context, 'Upload certificate first'); return; } setState(() => _isSubmitting = true); try { final ok = await p.submitJoiningReport(requestId: widget.request.id, fitnessCertificate: _fitnessFileName!, joiningDate: _joiningDate); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Leave Closed!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? ((!kIsWeb && Platform.isIOS) ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Joining Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
 }
 
 class LogHolidayDutySheet extends StatefulWidget {
@@ -3304,7 +3984,7 @@ class _LogHolidayDutySheetState extends State<LogHolidayDutySheet> {
 
   Widget _buildReasonField() => TextFormField(controller: _reasonController, maxLines: 2, decoration: InputDecoration(hintText: 'Duty details...', filled: true, fillColor: AppColors.surfaceVariant, enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: const BorderSide(color: AppColors.border)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r), borderSide: BorderSide(color: AppColors.primary))));
   Widget _buildFilePicker() => GestureDetector(onTap: () async { try { final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf']); if (!mounted) return; if (r != null && r.files.isNotEmpty) { final picked = r.files.first; if (picked.path == null || picked.path!.isEmpty) { AppHelpers.showError(context, 'Unable to access selected file path. Please choose a local file.'); return; } setState(() => _attachmentName = picked.name); } } catch (e) { if (!mounted) return; if (PermissionService().isPermissionDeniedError(e)) { AppHelpers.showPermissionDeniedDialog(context, title: 'Storage Permission Required', message: PermissionService().classifyMediaException(e)); } else { AppHelpers.showError(context, 'Unable to pick file: $e'); } } }, child: Container(width: double.infinity, padding: EdgeInsets.all(14.r), decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(12.r), border: Border.all(color: _attachmentName == null ? AppColors.error.withOpacity(0.3) : AppColors.success.withOpacity(0.3))), child: Row(children: [Icon(_attachmentName == null ? Icons.upload_file_rounded : Icons.check_circle_rounded, color: _attachmentName == null ? AppColors.error : AppColors.success, size: 20.sp), SizedBox(width: 12.w), Expanded(child: Text(_attachmentName ?? 'Attach Written Order (PDF)', style: GoogleFonts.poppins(fontSize: 13.sp, color: _attachmentName == null ? AppColors.textTertiary : AppColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis))])));
-  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_attachmentName == null || _reasonController.text.isEmpty) { AppHelpers.showError(context, 'Missing details'); return; } setState(() => _isSubmitting = true); try { final durationStr = '${_selectedHours}h ${_selectedMinutes}m'; final globalProvider = Provider.of<LeaveProvider>(context, listen: false); final ok = await p.logHolidayDuty(dutyDate: _dutyDate, reason: _reasonController.text.trim(), attachment: _attachmentName!, duration: durationStr, globalProvider: globalProvider); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Duty Logged!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? (Platform.isIOS ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Duty Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
+  Widget _buildSubmitButton(EmployeeLeaveProvider p) => SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _isSubmitting ? null : () async { if (_attachmentName == null || _reasonController.text.isEmpty) { AppHelpers.showError(context, 'Missing details'); return; } setState(() => _isSubmitting = true); try { final durationStr = '${_selectedHours}h ${_selectedMinutes}m'; final globalProvider = Provider.of<LeaveProvider>(context, listen: false); final ok = await p.logHolidayDuty(dutyDate: _dutyDate, reason: _reasonController.text.trim(), attachment: _attachmentName!, duration: durationStr, globalProvider: globalProvider); if (!mounted) return; if (ok) { Navigator.pop(context); AppHelpers.showSuccess(context, 'Duty Logged!'); } } finally { if (mounted) setState(() => _isSubmitting = false); } }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: EdgeInsets.symmetric(vertical: 14.h), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r))), child: _isSubmitting ? ((!kIsWeb && Platform.isIOS) ? const CupertinoActivityIndicator(color: Colors.white) : const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : Text('Submit Duty Report', style: GoogleFonts.poppins(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white))));
 }
 
 class _EmployeeLeaveDetailsSheet extends StatelessWidget {

@@ -47,28 +47,37 @@ class OfficeSettings {
     this.allowedRadiusMeters = 100.0,
   });
 
+  static bool _parseBool(dynamic value, {bool fallback = false}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final str = value?.toString().trim().toLowerCase();
+    if (str == 'true' || str == '1' || str == 'yes') return true;
+    if (str == 'false' || str == '0' || str == 'no') return false;
+    return fallback;
+  }
+
   // ─── Factory from JSON ───────────────────────────────────────
   factory OfficeSettings.fromJson(Map<String, dynamic> json) {
     return OfficeSettings(
-      id: json['id'] as String,
-      officeName: json['office_name'] as String,
-      officeAddress: json['office_address'] as String,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
-      checkInTime: json['check_in_time'] as String,
-      checkOutTime: json['check_out_time'] as String,
-      workingHoursPerDay: json['working_hours_per_day'] as int,
-      breakDurationMinutes: json['break_duration_minutes'] as int,
-      isCheckInRequired: json['is_check_in_required'] as bool,
-      isCheckOutRequired: json['is_check_out_required'] as bool,
-      isLocationTrackingEnabled: json['is_location_tracking_enabled'] as bool,
-      isBiometricEnabled: json['is_biometric_enabled'] as bool,
-      allowRemoteCheckIn: json['allow_remote_check_in'] as bool,
-      autoApproveLeave: json['auto_approve_leave'] as bool,
-      sendEmailNotifications: json['send_email_notifications'] as bool,
-      timeZone: json['time_zone'] as String,
-      workingDays: json['working_days'] as String,
-      allowedRadiusMeters: (json['allowed_radius_meters'] as num?)?.toDouble() ?? 100.0,
+      id: json['id']?.toString() ?? 'default',
+      officeName: json['office_name']?.toString() ?? '',
+      officeAddress: json['office_address']?.toString() ?? '',
+      latitude: double.tryParse(json['latitude']?.toString() ?? '') ?? 0.0,
+      longitude: double.tryParse(json['longitude']?.toString() ?? '') ?? 0.0,
+      checkInTime: json['check_in_time']?.toString() ?? '09:00 AM',
+      checkOutTime: json['check_out_time']?.toString() ?? '06:00 PM',
+      workingHoursPerDay: int.tryParse(json['working_hours_per_day']?.toString() ?? '') ?? 8,
+      breakDurationMinutes: int.tryParse(json['break_duration_minutes']?.toString() ?? '') ?? 30,
+      isCheckInRequired: _parseBool(json['is_check_in_required'], fallback: true),
+      isCheckOutRequired: _parseBool(json['is_check_out_required'], fallback: true),
+      isLocationTrackingEnabled: _parseBool(json['is_location_tracking_enabled'], fallback: true),
+      isBiometricEnabled: _parseBool(json['is_biometric_enabled']),
+      allowRemoteCheckIn: _parseBool(json['allow_remote_check_in']),
+      autoApproveLeave: _parseBool(json['auto_approve_leave']),
+      sendEmailNotifications: _parseBool(json['send_email_notifications'], fallback: true),
+      timeZone: json['time_zone']?.toString() ?? 'Asia/Kolkata',
+      workingDays: json['working_days']?.toString() ?? 'Mon-Sat',
+      allowedRadiusMeters: double.tryParse(json['allowed_radius_meters']?.toString() ?? '') ?? 100.0,
     );
   }
 

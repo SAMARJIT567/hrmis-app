@@ -42,9 +42,16 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
     _leaveFilterMonth = now.month;
     _leaveFilterYear = now.year;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _checkAndPromptLocation();
-      context.read<LeaveProvider>().loadLeaves();
-      context.read<EmployeeAttendanceProvider>().loadMyAttendance();
+      final leaveProv = context.read<LeaveProvider>();
+      if (!leaveProv.isLoading && leaveProv.allRequests.isEmpty) {
+        leaveProv.loadLeaves();
+      }
+      final attProv = context.read<EmployeeAttendanceProvider>();
+      if (!attProv.isLoading && attProv.records.isEmpty) {
+        attProv.loadMyAttendance();
+      }
     });
   }
 
@@ -262,7 +269,6 @@ class _EmployeeAttendanceScreenState extends State<EmployeeAttendanceScreen> wit
         final authUser = context.watch<AuthProvider>().currentUser;
         final isHoldUser = authUser?.attendanceFlag?.toLowerCase() == 'hold';
         final today = DateFormat('EEEE, dd MMM yyyy').format(DateTime.now());
-        final todayRec = provider.todayRecord;
 
         return Container(
           margin: EdgeInsets.all(16.r),

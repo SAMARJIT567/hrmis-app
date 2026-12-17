@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -47,7 +48,7 @@ class FullScreenLoader extends StatelessWidget {
               SizedBox(
                 width: 40.w,
                 height: 40.h,
-                child: Platform.isIOS
+                child: (!kIsWeb && Platform.isIOS)
                     ? CupertinoActivityIndicator(
                         radius: 14.r,
                         color: AppColors.primary,
@@ -88,7 +89,7 @@ class InlineLoader extends StatelessWidget {
       child: SizedBox(
         width: size.w,
         height: size.h,
-        child: Platform.isIOS
+        child: (!kIsWeb && Platform.isIOS)
             ? CupertinoActivityIndicator(
                 radius: (size / 2).r,
                 color: color ?? AppColors.primary,

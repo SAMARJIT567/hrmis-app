@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -96,7 +97,7 @@ class _AddressScreenState extends State<AddressScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
         actions: [
-          if (Platform.isIOS)
+          if (!kIsWeb && Platform.isIOS)
             CupertinoButton(
               padding: EdgeInsets.zero,
               onPressed: () {

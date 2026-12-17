@@ -7,6 +7,8 @@
 
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -38,6 +40,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
   late int _selectedYear;
 
   NativePayslipData? _payslip;
+  final Map<String, NativePayslipData> _payslipCache = {};
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -99,14 +102,16 @@ class _PayslipScreenState extends State<PayslipScreen> {
     int foundMonth = testMonth;
     int foundYear = testYear;
 
-    // Dynamically search backwards from current month across up to 4 recent months
-    for (int i = 0; i < 4; i++) {
+    // Search backwards up to 6 recent months for the latest available payslip
+    for (int i = 0; i < 6; i++) {
+      if (!mounted) break;
       try {
         debugPrint('🔍 [Payslip] Checking availability for: $testMonth/$testYear');
         final html = await ApiService().fetchPayslipHtml(
           month: testMonth,
           year: testYear,
         );
+        if (!mounted) break;
 
         if (_isValidPayslipHtml(html)) {
           final data = NativePayslipData.fromHtml(
@@ -118,6 +123,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             foundData = data;
             foundMonth = data.month;
             foundYear = data.year;
+            _payslipCache['$foundYear-$foundMonth'] = data;
             debugPrint('✅ [Payslip] Selected latest payslip: $foundMonth/$foundYear (Net: ${data.netSalary})');
             break;
           }
@@ -155,7 +161,17 @@ class _PayslipScreenState extends State<PayslipScreen> {
     }
   }
 
-  Future<void> _fetchPayslip() async {
+  Future<void> _fetchPayslip({bool forceRefresh = false}) async {
+    final cacheKey = '$_selectedYear-$_selectedMonth';
+    if (!forceRefresh && _payslipCache.containsKey(cacheKey)) {
+      setState(() {
+        _payslip = _payslipCache[cacheKey];
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -196,6 +212,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
         return;
       }
 
+      _payslipCache[cacheKey] = data;
       if (!mounted) return;
       setState(() {
         _payslip = data;
@@ -222,7 +239,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AdaptiveAppBar(
-        title: Platform.isIOS
+        title: (!kIsWeb && Platform.isIOS)
             ? 'Payslip'
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,11 +264,18 @@ class _PayslipScreenState extends State<PayslipScreen> {
               ),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: Icon(
+            (!kIsWeb && Platform.isIOS) ? CupertinoIcons.back : Icons.arrow_back_rounded,
+            color: Colors.white,
+          ),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             tooltip: 'Refresh',
-            onPressed: _isLoading ? null : _fetchPayslip,
+            onPressed: _isLoading ? null : () => _fetchPayslip(forceRefresh: true),
           ),
         ],
       ),
@@ -329,91 +353,275 @@ class _PayslipScreenState extends State<PayslipScreen> {
               // Month Selector
               Expanded(
                 flex: 3,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 2.h),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(10.r),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _selectedMonth,
-                      isExpanded: true,
-                      icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
-                      items: _availableMonthIndices.map((monthIndex) {
-                        return DropdownMenuItem<int>(
-                          value: monthIndex,
-                          child: Text(
-                            _months[monthIndex - 1],
-                            style: GoogleFonts.poppins(
-                              fontSize: 13.sp,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textPrimary,
-                            ),
+                child: (!kIsWeb && Platform.isIOS)
+                    ? _buildCupertinoSelectorField(
+                        label: _months[_selectedMonth - 1],
+                        fontWeight: FontWeight.w500,
+                        onTap: () => _showCupertinoWheelPicker<int>(
+                          title: 'Select Month',
+                          items: _availableMonthIndices,
+                          currentValue: _selectedMonth,
+                          labelBuilder: (m) => _months[m - 1],
+                          onSelected: (newMonth) {
+                            if (newMonth != _selectedMonth) {
+                              setState(() => _selectedMonth = newMonth);
+                              _fetchPayslip();
+                            }
+                          },
+                        ),
+                      )
+                    : Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(10.r),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int>(
+                            value: _selectedMonth,
+                            isExpanded: true,
+                            icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
+                            items: _availableMonthIndices.map((monthIndex) {
+                              return DropdownMenuItem<int>(
+                                value: monthIndex,
+                                child: Text(
+                                  _months[monthIndex - 1],
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13.sp,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (newMonth) {
+                              if (newMonth != null && newMonth != _selectedMonth) {
+                                setState(() => _selectedMonth = newMonth);
+                                _fetchPayslip();
+                              }
+                            },
                           ),
-                        );
-                      }).toList(),
-                      onChanged: (newMonth) {
-                        if (newMonth != null && newMonth != _selectedMonth) {
-                          setState(() => _selectedMonth = newMonth);
-                          _fetchPayslip();
-                        }
-                      },
-                    ),
-                  ),
-                ),
+                        ),
+                      ),
               ),
               SizedBox(width: 12.w),
               // Year Selector (2025 onwards)
               Expanded(
                 flex: 2,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 2.h),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(10.r),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: _selectedYear,
-                      isExpanded: true,
-                      icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
-                      items: _years.map((y) {
-                        return DropdownMenuItem<int>(
-                          value: y,
-                          child: Text(
-                            '$y',
-                            style: GoogleFonts.poppins(
-                              fontSize: 13.sp,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (newYear) {
-                        if (newYear != null && newYear != _selectedYear) {
-                          setState(() {
-                            _selectedYear = newYear;
-                            final available = _availableMonthIndices;
-                            if (!available.contains(_selectedMonth)) {
-                              _selectedMonth = available.isNotEmpty ? available.last : 1;
+                child: (!kIsWeb && Platform.isIOS)
+                    ? _buildCupertinoSelectorField(
+                        label: '$_selectedYear',
+                        fontWeight: FontWeight.w600,
+                        onTap: () => _showCupertinoWheelPicker<int>(
+                          title: 'Select Year',
+                          items: _years,
+                          currentValue: _selectedYear,
+                          labelBuilder: (y) => '$y',
+                          onSelected: (newYear) {
+                            if (newYear != _selectedYear) {
+                              setState(() {
+                                _selectedYear = newYear;
+                                final available = _availableMonthIndices;
+                                if (!available.contains(_selectedMonth)) {
+                                  _selectedMonth = available.isNotEmpty ? available.last : 1;
+                                }
+                              });
+                              _fetchPayslip();
                             }
-                          });
-                          _fetchPayslip();
-                        }
-                      },
-                    ),
-                  ),
-                ),
+                          },
+                        ),
+                      )
+                    : Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(10.r),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int>(
+                            value: _selectedYear,
+                            isExpanded: true,
+                            icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
+                            items: _years.map((y) {
+                              return DropdownMenuItem<int>(
+                                value: y,
+                                child: Text(
+                                  '$y',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (newYear) {
+                              if (newYear != null && newYear != _selectedYear) {
+                                setState(() {
+                                  _selectedYear = newYear;
+                                  final available = _availableMonthIndices;
+                                  if (!available.contains(_selectedMonth)) {
+                                    _selectedMonth = available.isNotEmpty ? available.last : 1;
+                                  }
+                                });
+                                _fetchPayslip();
+                              }
+                            },
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildCupertinoSelectorField({
+    required String label,
+    required FontWeight fontWeight,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 46.h,
+        padding: EdgeInsets.symmetric(horizontal: 12.w),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(10.r),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.sp,
+                  fontWeight: fontWeight,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Icon(
+              CupertinoIcons.chevron_down,
+              color: AppColors.primary,
+              size: 16.sp,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCupertinoWheelPicker<T>({
+    required String title,
+    required List<T> items,
+    required T currentValue,
+    required String Function(T) labelBuilder,
+    required ValueChanged<T> onSelected,
+  }) async {
+    if (items.isEmpty) return;
+    int tempIndex = items.indexOf(currentValue);
+    if (tempIndex < 0) tempIndex = 0;
+
+    final scrollCtrl = FixedExtentScrollController(initialItem: tempIndex);
+
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (popupCtx) {
+        return Container(
+          height: 260.h,
+          color: CupertinoColors.systemBackground.resolveFrom(popupCtx),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: CupertinoColors.separator,
+                        width: 0.5,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      CupertinoButton(
+                        padding: EdgeInsets.symmetric(horizontal: 8.w),
+                        onPressed: () => Navigator.of(popupCtx).pop(),
+                        child: Text(
+                          'Cancel',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14.sp,
+                            color: CupertinoColors.systemGrey,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        title,
+                        style: GoogleFonts.poppins(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      CupertinoButton(
+                        padding: EdgeInsets.symmetric(horizontal: 8.w),
+                        onPressed: () {
+                          Navigator.of(popupCtx).pop();
+                          onSelected(items[tempIndex]);
+                        },
+                        child: Text(
+                          'Done',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: CupertinoPicker(
+                    scrollController: scrollCtrl,
+                    itemExtent: 38.h,
+                    onSelectedItemChanged: (idx) {
+                      tempIndex = idx;
+                    },
+                    children: items.map((item) {
+                      return Center(
+                        child: Text(
+                          labelBuilder(item),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    scrollCtrl.dispose();
   }
 
   Widget _buildOfficialPayslipDocument(AuthUser? user) {

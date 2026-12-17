@@ -173,33 +173,19 @@ class LeaveProvider extends ChangeNotifier {
             final total = (item['available_count'] as num?)?.toInt() ?? 0;
             final used = (item['used_count'] as num?)?.toInt() ?? 0;
 
-            String description = 'Available Limit: $total days.';
-            if (id == 'CL') {
-              description = 'Assam Govt: 12 days/year. No carry forward. Not a regular leave. Cannot be clubbed with EL/Medical. Sundays/Holidays in between are NOT counted.';
-            } else if (id == 'COL') {
-              description = 'Medical ground leave with Full Pay. Note: 1 day Commuted Leave = 2 days HPL deduction. Medical certificate mandatory.';
-            } else if (id == 'HPL') {
-              description = 'Earned at 20 days/year. Provides Half Salary. Can be converted to Commuted Leave for Full Pay (2:1 ratio).';
-            } else if (id == 'EL') {
-              description = 'Assam Govt Rules: 30 days/year (15+15 credit). Max 300 days accumulation. Sandwich rule applies. No clubbing with CL.';
-            }
+            final String description = 'Available Limit: $total days.';
 
-            String iconName = 'event_note_rounded';
-            int colorValue = 0xFF1E40AF;
-            if (id == 'CL') { iconName = 'event_note_rounded'; colorValue = 0xFF1E40AF; }
-            else if (id == 'COL') { iconName = 'medical_services_outlined'; colorValue = 0xFFEF4444; }
-            else if (id == 'HPL') { iconName = 'history_edu_rounded'; colorValue = 0xFFF59E0B; }
-            else if (id == 'EL') { iconName = 'beach_access_rounded'; colorValue = 0xFF10B981; }
-            else if (id == 'ML') { iconName = 'pregnant_woman_rounded'; colorValue = 0xFF7C3AED; }
-            else if (id == 'PL') { iconName = 'child_care_rounded'; colorValue = 0xFF0EA5E9; }
-
+            final isTour = (leaveType?['is_tour']?.toString().toLowerCase() == 'yes');
             final allowBackdate = (leaveType?['back_date_entry']?.toString().toLowerCase() == 'yes') ||
                                   (item['back_date_entry']?.toString().toLowerCase() == 'yes');
             final documentMandate = (leaveType?['document_mandate']?.toString().toLowerCase() == 'yes') ||
                                     (item['document_mandate']?.toString().toLowerCase() == 'yes');
             final isSandwich = (leaveType?['is_sandwich']?.toString().toLowerCase() == 'yes') ||
-                               (item['is_sandwich']?.toString().toLowerCase() == 'yes') ||
-                               (id == 'EL' || id == '2');
+                               (item['is_sandwich']?.toString().toLowerCase() == 'yes');
+            final minAllowed = int.tryParse(leaveType?['min_allowed']?.toString() ?? '') ?? 0;
+            final maxAllowed = int.tryParse(leaveType?['max_allowed']?.toString() ?? '') ?? 0;
+            final gender = leaveType?['gender']?.toString();
+            final restrictedHoliday = (leaveType?['restricted_holiday']?.toString().toLowerCase() == 'yes');
 
             return LeavePolicy(
               id: id,
@@ -207,11 +193,16 @@ class LeaveProvider extends ChangeNotifier {
               description: description,
               totalDays: total,
               usedDays: used,
-              iconName: iconName,
-              colorValue: colorValue,
+              iconName: isTour ? 'flight_takeoff_rounded' : 'event_note_rounded',
+              colorValue: isTour ? 0xFF7C3AED : 0xFF1E40AF,
               allowBackdate: allowBackdate,
               documentMandate: documentMandate,
               isSandwich: isSandwich,
+              minAllowed: minAllowed,
+              maxAllowed: maxAllowed,
+              isTour: isTour,
+              gender: gender,
+              restrictedHoliday: restrictedHoliday,
             );
           }).toList();
 
@@ -230,7 +221,11 @@ class LeaveProvider extends ChangeNotifier {
               final ltName = lt['name']?.toString() ?? (isTour ? 'Tour' : ltId);
               final allowBackdate = (lt['back_date_entry']?.toString().toLowerCase() == 'yes');
               final docMandate = (lt['document_mandate']?.toString().toLowerCase() == 'yes');
-              final isSandwich = isTour || (lt['is_sandwich']?.toString().toLowerCase() == 'yes');
+              final isSandwich = (lt['is_sandwich']?.toString().toLowerCase() == 'yes');
+              final minAllowed = int.tryParse(lt['min_allowed']?.toString() ?? '') ?? 0;
+              final maxAllowed = int.tryParse(lt['max_allowed']?.toString() ?? '') ?? 0;
+              final gender = lt['gender']?.toString();
+              final restrictedHoliday = (lt['restricted_holiday']?.toString().toLowerCase() == 'yes');
 
               final existingIndex = updatedPolicies.indexWhere((p) =>
                   p.id == ltId || p.title.toLowerCase() == ltName.toLowerCase());
@@ -239,13 +234,18 @@ class LeaveProvider extends ChangeNotifier {
                   allowBackdate: allowBackdate,
                   documentMandate: docMandate,
                   isSandwich: isSandwich,
+                  minAllowed: minAllowed,
+                  maxAllowed: maxAllowed,
+                  isTour: isTour,
+                  gender: gender,
+                  restrictedHoliday: restrictedHoliday,
                 );
               } else {
                 updatedPolicies.add(
                   LeavePolicy(
                     id: ltId,
                     title: ltName,
-                    description: isTour ? 'Official Tour Duty. Sandwich rule applies.' : 'Policy: $ltName',
+                    description: 'Policy: $ltName',
                     totalDays: 0,
                     usedDays: 0,
                     iconName: isTour ? 'flight_takeoff_rounded' : 'event_note_rounded',
@@ -253,6 +253,11 @@ class LeaveProvider extends ChangeNotifier {
                     allowBackdate: allowBackdate,
                     documentMandate: docMandate,
                     isSandwich: isSandwich,
+                    minAllowed: minAllowed,
+                    maxAllowed: maxAllowed,
+                    isTour: isTour,
+                    gender: gender,
+                    restrictedHoliday: restrictedHoliday,
                   ),
                 );
               }
@@ -287,7 +292,7 @@ class LeaveProvider extends ChangeNotifier {
 
         // Determine logged-in user name & department from SharedPreferences or response['users']
         String currentUserName = 'Employee';
-        String currentUserDept = 'GMDA';
+        String currentUserDept = '';
         final prefs = await SharedPreferences.getInstance();
         final userJson = prefs.getString('user_data');
         if (userJson != null) {
@@ -316,6 +321,7 @@ class LeaveProvider extends ChangeNotifier {
               .toList();
 
           final List<LeaveRequest> serverReqs = [];
+          final List<LeaveRequest> toResolve = [];
           for (var req in rawReqs) {
             final isHalf = req.days == 0.5 ||
                            req.reason.toLowerCase().contains('half day') ||
@@ -357,13 +363,18 @@ class LeaveProvider extends ChangeNotifier {
 
             serverReqs.add(finalReq);
 
-            // If days still unknown and not half-day, resolve asynchronously from server
+            // Queue unresolved non-half-day requests for batched server calculation
             if (!isHalf && (cached == null || cached <= 0)) {
-              resolveAndFetchServerDays(finalReq);
+              toResolve.add(finalReq);
             }
           }
 
           _all = serverReqs;
+          if (toResolve.isNotEmpty) {
+            await Future.wait(
+              toResolve.map((r) => resolveAndFetchServerDays(r, notify: false)),
+            );
+          }
           await _saveRequests();
         } else {
           _all = [];
@@ -434,6 +445,20 @@ class LeaveProvider extends ChangeNotifier {
     String? halfDayType,
     String? filePath,
     String? fileName,
+    String? prefixFromDate,
+    String? prefixToDate,
+    String? suffixFromDate,
+    String? suffixToDate,
+    bool isLeavingHq = false,
+    String? leavingLocation,
+    String? alternatePhoneNumber,
+    String? childName,
+    String? birthdate,
+    String? birthAttachmentPath,
+    String? birthAttachmentName,
+    String? tourAdvance,
+    String? tourResponsibilityScope,
+    String? tourSecondaryZoneId,
   }) async {
     _isLoading = true;
     _lastErrorMessage = null;
@@ -443,7 +468,7 @@ class LeaveProvider extends ChangeNotifier {
       final userJson = prefs.getString('user_data');
       String employeeId = '';
       String currentUserName = 'Employee';
-      String currentUserDept = 'GMDA';
+      String currentUserDept = '';
       //Tour or Leave Apply endpoint
       if (userJson != null) {
         final Map<String, dynamic> data = jsonDecode(userJson);
@@ -464,6 +489,20 @@ class LeaveProvider extends ChangeNotifier {
         halfDayType: halfDayType,
         filePath: filePath,
         fileName: fileName,
+        prefixFromDate: prefixFromDate,
+        prefixToDate: prefixToDate,
+        suffixFromDate: suffixFromDate,
+        suffixToDate: suffixToDate,
+        isLeavingHq: isLeavingHq,
+        leavingLocation: leavingLocation,
+        alternatePhoneNumber: alternatePhoneNumber,
+        childName: childName,
+        birthdate: birthdate,
+        birthAttachmentPath: birthAttachmentPath,
+        birthAttachmentName: birthAttachmentName,
+        tourAdvance: tourAdvance,
+        tourResponsibilityScope: tourResponsibilityScope,
+        tourSecondaryZoneId: tourSecondaryZoneId,
       );
 
       final rawMsg = response['message']?.toString() ?? response['error']?.toString() ?? '';
@@ -551,7 +590,7 @@ class LeaveProvider extends ChangeNotifier {
     return result;
   }
 
-  Future<void> resolveAndFetchServerDays(LeaveRequest req) async {
+  Future<void> resolveAndFetchServerDays(LeaveRequest req, {bool notify = true}) async {
     final isHalf = req.days == 0.5 ||
                    req.reason.toLowerCase().contains('half day') ||
                    req.reason.toLowerCase().contains('half-day');
@@ -625,8 +664,10 @@ class LeaveProvider extends ChangeNotifier {
             remarks: _all[idx].remarks,
             attachment: _all[idx].attachment,
           );
-          _applyFilter();
-          notifyListeners();
+          if (notify) {
+            _applyFilter();
+            notifyListeners();
+          }
           await _saveRequests();
         }
       }

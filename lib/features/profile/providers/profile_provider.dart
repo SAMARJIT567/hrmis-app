@@ -35,6 +35,7 @@ class ProfileProvider extends ChangeNotifier {
     required String department,
     required String designation,
   }) async {
+    if (_user == null) return;
     _isLoading = true;
     notifyListeners();
 
@@ -47,7 +48,10 @@ class ProfileProvider extends ChangeNotifier {
       role: _user!.role,
       department: department,
       designation: designation,
+      empCode: _user!.empCode,
       avatarUrl: _user!.avatarUrl,
+      isActive: _user!.isActive,
+      rawData: _user!.rawData,
     );
 
     final prefs = await SharedPreferences.getInstance();

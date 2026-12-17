@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -90,7 +91,7 @@ class _MainNavigationState extends State<MainNavigation> {
 
     return PopScope(
       canPop: currentIndex == 0,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (currentIndex != 0) {
           navProv.setIndex(0);
@@ -101,7 +102,7 @@ class _MainNavigationState extends State<MainNavigation> {
           index: currentIndex,
           children: _screens,
         ),
-        bottomNavigationBar: Platform.isIOS
+        bottomNavigationBar: (!kIsWeb && Platform.isIOS)
             ? CupertinoTabBar(
                 currentIndex: currentIndex,
                 onTap: (index) {

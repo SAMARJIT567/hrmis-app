@@ -77,30 +77,17 @@ class LeaveRequest {
       resolvedStatus = 'closed';
     }
 
-    // Default mapping matching GMDA leave_type_masters database
-    const Map<String, String> defaultLeaveTypeMap = {
-      '1': 'Casual Leave',
-      '2': 'Earned Leave',
-      '3': 'Half Pay Leave',
-      '4': 'Commuted Leave',
-      '9': 'Maternity Leave',
-      '11': 'Child care Leave',
-      '12': 'Matri Pitri Bandana',
-      '13': 'Restricted Holiday',
-      '14': 'Tour',
-    };
-
-    String resolvedLeaveType = 'Casual Leave';
+    String resolvedLeaveType = 'Leave';
     if (json['leave_type'] is Map && json['leave_type']['name'] != null) {
       resolvedLeaveType = json['leave_type']['name'].toString();
     } else {
       final typeId = json['leave_type_id']?.toString() ?? json['leave_type']?.toString();
       if (typeId != null && leaveTypeMap != null && leaveTypeMap.containsKey(typeId)) {
         resolvedLeaveType = leaveTypeMap[typeId]!;
-      } else if (typeId != null && defaultLeaveTypeMap.containsKey(typeId)) {
-        resolvedLeaveType = defaultLeaveTypeMap[typeId]!;
       } else if (json['leave_type_name'] != null) {
         resolvedLeaveType = json['leave_type_name'].toString();
+      } else if (typeId != null && typeId.isNotEmpty) {
+        resolvedLeaveType = typeId;
       }
     }
 
@@ -113,7 +100,7 @@ class LeaveRequest {
       resolvedEmpName = json['emp_name'].toString();
     }
 
-    String resolvedDept = defaultDepartment ?? 'GMDA';
+    String resolvedDept = defaultDepartment ?? '';
     if (json['emp_info'] is Map &&
         json['emp_info']['employee'] is Map &&
         json['emp_info']['employee']['department'] is Map) {
@@ -168,6 +155,11 @@ class LeavePolicy {
   final bool allowBackdate;
   final bool documentMandate;
   final bool isSandwich;
+  final int minAllowed;
+  final int maxAllowed;
+  final bool isTour;
+  final String? gender;
+  final bool restrictedHoliday;
 
   const LeavePolicy({
     required this.id,
@@ -180,6 +172,11 @@ class LeavePolicy {
     this.allowBackdate = false,
     this.documentMandate = false,
     this.isSandwich = false,
+    this.minAllowed = 0,
+    this.maxAllowed = 0,
+    this.isTour = false,
+    this.gender,
+    this.restrictedHoliday = false,
   });
 
   LeavePolicy copyWith({
@@ -188,6 +185,11 @@ class LeavePolicy {
     bool? allowBackdate,
     bool? documentMandate,
     bool? isSandwich,
+    int? minAllowed,
+    int? maxAllowed,
+    bool? isTour,
+    String? gender,
+    bool? restrictedHoliday,
   }) {
     return LeavePolicy(
       id: id,
@@ -200,6 +202,11 @@ class LeavePolicy {
       allowBackdate: allowBackdate ?? this.allowBackdate,
       documentMandate: documentMandate ?? this.documentMandate,
       isSandwich: isSandwich ?? this.isSandwich,
+      minAllowed: minAllowed ?? this.minAllowed,
+      maxAllowed: maxAllowed ?? this.maxAllowed,
+      isTour: isTour ?? this.isTour,
+      gender: gender ?? this.gender,
+      restrictedHoliday: restrictedHoliday ?? this.restrictedHoliday,
     );
   }
 }

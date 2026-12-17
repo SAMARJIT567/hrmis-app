@@ -4,11 +4,14 @@
 // Professional login screen with form validation.
 // ============================================================
 
+import 'dart:io' show Platform;
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import 'dart:ui';
 import '../providers/auth_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -114,50 +117,16 @@ class _LoginScreenState extends State<LoginScreen>
           ),
           Consumer<AuthProvider>(
             builder: (_, auth, __) {
-              if (!auth.isLoading) return const SizedBox.shrink();
               return Positioned.fill(
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
-                      color: Colors.white.withOpacity(0.85), // White glassmorphic overlay
-                      child: Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 56.w,
-                              height: 56.h,
-                              child: const CircularProgressIndicator.adaptive(
-                                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-                                strokeWidth: 3.5,
-                              ),
-                            ),
-                            SizedBox(height: 24.h),
-                            Text(
-                              'Logging in...',
-                              style: GoogleFonts.poppins(
-                                color: AppColors.textPrimary,
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.5,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                            SizedBox(height: 6.h),
-                            Text(
-                              'Please wait while we sync your profile settings',
-                              style: GoogleFonts.poppins(
-                                color: AppColors.textSecondary,
-                                fontSize: 11.5.sp,
-                                fontWeight: FontWeight.w400,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                child: IgnorePointer(
+                  ignoring: !auth.isLoading,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: auth.isLoading
+                        ? const _LoginLoadingOverlay(key: ValueKey('login_loading'))
+                        : const SizedBox.shrink(key: ValueKey('login_idle')),
                   ),
                 ),
               );
@@ -409,4 +378,58 @@ class _LoginScreenState extends State<LoginScreen>
       ],
     );
   }
-}
+}
+
+class _LoginLoadingOverlay extends StatelessWidget {
+  const _LoginLoadingOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isIOS = !kIsWeb && Platform.isIOS;
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        child: Container(
+          color: Colors.white.withValues(alpha: 0.90),
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/images/aidc_logo.png',
+                width: 56.r,
+                height: 56.r,
+                fit: BoxFit.contain,
+              ),
+              SizedBox(height: 20.h),
+              isIOS
+                  ? CupertinoActivityIndicator(
+                      radius: 12.r,
+                      color: AppColors.primary,
+                    )
+                  : SizedBox(
+                      width: 24.r,
+                      height: 24.r,
+                      child: const CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(AppColors.primary),
+                      ),
+                    ),
+              SizedBox(height: 14.h),
+              Text(
+                'Signing in...',
+                style: GoogleFonts.poppins(
+                  color: AppColors.textPrimary,
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

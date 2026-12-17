@@ -387,6 +387,7 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       // Ignore errors on logout
     } finally {
+      ApiService.clearFinanceSession();
       await _clearSession();
     }
   }
@@ -505,9 +506,9 @@ class AuthProvider extends ChangeNotifier {
       final addressData = response['address'] ?? response['addresses'] ?? response['data']?['address'] ?? response['data']?['addresses'];
 
       if (userData != null && userData is Map) {
-        final Map<String, dynamic> merged = Map<String, dynamic>.from(userData as Map<String, dynamic>);
+        final Map<String, dynamic> merged = Map<String, dynamic>.from(userData);
         if (empData != null && empData is Map) {
-          final empMap = empData as Map<String, dynamic>;
+          final empMap = Map<String, dynamic>.from(empData);
           merged.addAll(empMap);
           if (empMap['user_id'] != null) {
             merged['user_id'] = empMap['user_id'];
@@ -707,5 +708,11 @@ class AuthProvider extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stopDeviceCheckTimer();
+    super.dispose();
   }
 }

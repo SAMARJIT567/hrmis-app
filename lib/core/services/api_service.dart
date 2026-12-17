@@ -148,15 +148,7 @@ class ApiService {
         return handler.next(options);
       },
       onError: (error, handler) async {
-        if (error.response?.statusCode == 401 || error.response?.statusCode == 403) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.remove('jwt_token');
-          await prefs.remove('user_data');
-          onUnauthorized?.call();
-          if (navigatorKey.currentState != null) {
-            navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
-          }
-        }
+        // Keep session active until the user explicitly logs out.
         return handler.next(error);
       },
     ));
@@ -338,42 +330,71 @@ class ApiService {
     String? halfDayType,
     String? filePath,
     String? fileName,
+    String? prefixFromDate,
+    String? prefixToDate,
+    String? suffixFromDate,
+    String? suffixToDate,
+    bool isLeavingHq = false,
+    String? leavingLocation,
+    String? alternatePhoneNumber,
+    String? childName,
+    String? birthdate,
+    String? birthAttachmentPath,
+    String? birthAttachmentName,
+    String? tourAdvance,
+    String? tourResponsibilityScope,
+    String? tourSecondaryZoneId,
   }) async {
     try {
-      dynamic data;
       final bool halfDayFlag = isHalfDay == 'yes' || days == 0.5;
-      if (filePath != null && filePath.isNotEmpty) {
-        data = FormData.fromMap({
-          'employee_id': employeeId,
-          'leave_type': leaveType,
-          'form_date': formDate,
-          'to_date': toDate,
-          'reason': reason,
-          if (days != null) 'days': days,
-          if (halfDayFlag) ...{
-            'is_half_day': 'yes',
-            'half_day': halfDayDate ?? formDate,
-            'half_day_type': halfDayType ?? 'first_half',
-          },
-          'attachment': await MultipartFile.fromFile(
+      final bool hasMainFile = filePath != null && filePath.isNotEmpty;
+      final bool hasBirthFile = birthAttachmentPath != null && birthAttachmentPath.isNotEmpty;
+
+      final Map<String, dynamic> fields = {
+        'employee_id': employeeId,
+        'leave_type': leaveType,
+        'form_date': formDate,
+        'to_date': toDate,
+        'reason': reason,
+        if (days != null) 'days': days,
+        if (halfDayFlag) ...{
+          'is_half_day': 'yes',
+          'half_day': halfDayDate ?? formDate,
+          'half_day_type': halfDayType ?? 'first_half',
+        },
+        if (prefixFromDate != null && prefixFromDate.isNotEmpty) 'prefix_from_date': prefixFromDate,
+        if (prefixToDate != null && prefixToDate.isNotEmpty) 'prefix_to_date': prefixToDate,
+        if (suffixFromDate != null && suffixFromDate.isNotEmpty) 'suffix_from_date': suffixFromDate,
+        if (suffixToDate != null && suffixToDate.isNotEmpty) 'suffix_to_date': suffixToDate,
+        if (isLeavingHq) ...{
+          'is_leaving_hq': '1',
+          if (leavingLocation != null && leavingLocation.isNotEmpty) 'leaving_location': leavingLocation,
+          if (alternatePhoneNumber != null && alternatePhoneNumber.isNotEmpty) 'alternate_phone_number': alternatePhoneNumber,
+        },
+        if (childName != null && childName.isNotEmpty) 'child_name': childName,
+        if (birthdate != null && birthdate.isNotEmpty) 'birthdate': birthdate,
+        if (tourAdvance != null && tourAdvance.isNotEmpty) 'tour_advance': tourAdvance,
+        if (tourResponsibilityScope != null && tourResponsibilityScope.isNotEmpty) 'tour_responsibility_scope': tourResponsibilityScope,
+        if (tourSecondaryZoneId != null && tourSecondaryZoneId.isNotEmpty) 'tour_secondary_zone_id': tourSecondaryZoneId,
+      };
+
+      dynamic data;
+      if (hasMainFile || hasBirthFile) {
+        if (hasMainFile) {
+          fields['attachment'] = await MultipartFile.fromFile(
             filePath,
             filename: fileName ?? filePath.split(RegExp(r'[\\/]')).last,
-          ),
-        });
+          );
+        }
+        if (hasBirthFile) {
+          fields['attachment_birth'] = await MultipartFile.fromFile(
+            birthAttachmentPath,
+            filename: birthAttachmentName ?? birthAttachmentPath.split(RegExp(r'[\\/]')).last,
+          );
+        }
+        data = FormData.fromMap(fields);
       } else {
-        data = {
-          'employee_id': employeeId,
-          'leave_type': leaveType,
-          'form_date': formDate,
-          'to_date': toDate,
-          'reason': reason,
-          if (days != null) 'days': days,
-          if (halfDayFlag) ...{
-            'is_half_day': 'yes',
-            'half_day': halfDayDate ?? formDate,
-            'half_day_type': halfDayType ?? 'first_half',
-          },
-        };
+        data = fields;
       }
 
       final response = await _leaveDio.post(
@@ -475,13 +496,17 @@ class ApiService {
   // ─── FINANCE METHODS (Port 8003) ────────────────────────────────
   static String? _financeCookieCache;
 
-  Future<String> fetchPayslipHtml({required int month, required int year}) async {
+  static void clearFinanceSession() {
+    _financeCookieCache = null;
+  }
+
+  Future<String> fetchPayslipHtml({required int month, required int year, bool isRetry = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('jwt_token') ?? '';
 
       final client = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
+        connectTimeout: const Duration(seconds: 8),
         receiveTimeout: const Duration(seconds: 10),
         headers: {
           'Accept': 'text/html,application/xhtml+xml',
@@ -489,7 +514,7 @@ class ApiService {
         },
       ));
 
-      // Obtain session cookies if not already cached
+      // Obtain session cookies once if not already cached
       if (_financeCookieCache == null || _financeCookieCache!.isEmpty) {
         if (token.isNotEmpty) {
           try {
@@ -525,20 +550,31 @@ class ApiService {
         url,
         options: Options(
           responseType: ResponseType.plain,
+          followRedirects: false,
+          validateStatus: (s) => s != null && s < 500,
           headers: {
             if (hasCookie) 'Cookie': _financeCookieCache!,
           },
         ),
       );
-      final html = response.data?.toString() ?? '';
-
-      // If session expired, clear cache and retry once
-      if (hasCookie && (html.contains('name="password"') || html.contains('Please select a Month and Year'))) {
-        _financeCookieCache = null;
-        return fetchPayslipHtml(month: month, year: year);
+      if (response.statusCode == 302) {
+        final loc = response.headers.value('location') ?? '';
+        if (hasCookie && !isRetry && loc.contains('login')) {
+          _financeCookieCache = null;
+          return fetchPayslipHtml(month: month, year: year, isRetry: true);
+        }
+        return '';
       }
 
-      // If server returned login redirect or error page
+      final html = response.data?.toString() ?? '';
+
+      // If session expired (login page returned), clear cache and retry at most once
+      if (hasCookie && !isRetry && (html.contains('name="password"') || html.contains('Sign in to your account'))) {
+        _financeCookieCache = null;
+        return fetchPayslipHtml(month: month, year: year, isRetry: true);
+      }
+
+      // If server returned login redirect or ungenerated month message
       if (html.isEmpty ||
           html.contains('name="password"') ||
           html.contains('Sign in to your account') ||
@@ -557,6 +593,75 @@ class ApiService {
     }
   }
 
+  Future<int> _resolveCurrentEmpId(SharedPreferences prefs, String token, {int? empId}) async {
+    int targetEmpId = empId ?? 0;
+    if (targetEmpId <= 0 && token.isNotEmpty) {
+      try {
+        final parts = token.split('.');
+        if (parts.length == 3) {
+          final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+          final Map<String, dynamic> data = jsonDecode(payload);
+          targetEmpId = int.tryParse(data['sub']?.toString() ?? '') ?? 0;
+        }
+      } catch (_) {}
+    }
+    if (targetEmpId <= 0) {
+      final userDataStr = prefs.getString('user_data');
+      if (userDataStr != null && userDataStr.isNotEmpty) {
+        try {
+          final Map<String, dynamic> uMap = jsonDecode(userDataStr);
+          targetEmpId = int.tryParse((uMap['user_id'] ?? uMap['id'])?.toString() ?? '') ?? 0;
+        } catch (_) {}
+      }
+    }
+    return targetEmpId;
+  }
+
+  /// Fetches the latest (month, year) that has a generated salary slip in 1 fast JSON call.
+  Future<Map<String, int>?> fetchLatestGeneratedPayslipPeriod() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token') ?? '';
+      final targetEmpId = await _resolveCurrentEmpId(prefs, token);
+      if (targetEmpId <= 0) return null;
+
+      final client = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        headers: {
+          'Accept': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ));
+      final tokenParam = token.isNotEmpty ? '?token=$token' : '';
+      final listRes = await client.get('$financeBaseUrl/employee-salary-transactions/$targetEmpId$tokenParam');
+      if (listRes.data == null || listRes.data['success'] != true) return null;
+
+      final List list = listRes.data['data'] ?? [];
+      int bestScore = -1;
+      int? bestMonth;
+      int? bestYear;
+      for (final it in list) {
+        final m = int.tryParse(it['month']?.toString() ?? '');
+        final y = int.tryParse(it['year']?.toString() ?? '');
+        if (m != null && y != null && m >= 1 && m <= 12) {
+          final score = y * 100 + m;
+          if (score > bestScore) {
+            bestScore = score;
+            bestMonth = m;
+            bestYear = y;
+          }
+        }
+      }
+      if (bestMonth != null && bestYear != null) {
+        return {'month': bestMonth, 'year': bestYear};
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Fetches individual claims and deductions line items from finance API directly
   Future<Map<String, List<Map<String, String>>>> fetchPayslipBreakdown({
     required int month,
@@ -567,28 +672,7 @@ class ApiService {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('jwt_token') ?? '';
 
-      int targetEmpId = empId ?? 0;
-      if (targetEmpId <= 0 && token.isNotEmpty) {
-        try {
-          final parts = token.split('.');
-          if (parts.length == 3) {
-            final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
-            final Map<String, dynamic> data = jsonDecode(payload);
-            targetEmpId = int.tryParse(data['sub']?.toString() ?? '') ?? 0;
-          }
-        } catch (_) {}
-      }
-
-      if (targetEmpId <= 0) {
-        final userDataStr = prefs.getString('user_data');
-        if (userDataStr != null && userDataStr.isNotEmpty) {
-          try {
-            final Map<String, dynamic> uMap = jsonDecode(userDataStr);
-            targetEmpId = int.tryParse((uMap['user_id'] ?? uMap['id'])?.toString() ?? '') ?? 0;
-          } catch (_) {}
-        }
-      }
-
+      final int targetEmpId = await _resolveCurrentEmpId(prefs, token, empId: empId);
       if (targetEmpId <= 0) return {'earnings': [], 'deductions': []};
 
       final client = Dio(BaseOptions(
