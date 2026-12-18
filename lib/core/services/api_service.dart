@@ -464,31 +464,48 @@ class ApiService {
     required String leaveTypeId,
     bool isHalfDay = false,
   }) async {
-    try {
-      final formData = FormData.fromMap({
-        'from_date': fromDate,
-        'to_date': toDate,
-        'leave_type_id': leaveTypeId,
-        'is_half_day': isHalfDay ? 'yes' : 'no',
-      });
+    final int parsedLeaveTypeId = int.tryParse(leaveTypeId.trim()) ?? 1;
+    final payload = {
+      'from_date': fromDate,
+      'to_date': toDate,
+      'leave_type_id': parsedLeaveTypeId,
+      'is_half_day': isHalfDay ? 'yes' : 'no',
+    };
 
-      final response = await _leaveDio.post(
-        '/calculate-days',
-        data: formData,
-        options: Options(headers: {'Accept': 'application/json'}),
-      );
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await _leaveDio.post(
+          '/calculate-days',
+          data: payload,
+          options: Options(
+            headers: {'Accept': 'application/json'},
+            contentType: Headers.jsonContentType,
+          ),
+        );
 
-      if (response.data != null && response.data is Map) {
-        final dataMap = response.data as Map;
-        final totalDaysVal = dataMap['data']?['total_days'] ?? dataMap['total_days'];
-        if (totalDaysVal != null) {
-          return double.tryParse(totalDaysVal.toString());
+        if (response.data != null && response.data is Map) {
+          final dataMap = response.data as Map;
+          final totalDaysVal = dataMap['data']?['total_days'] ?? dataMap['total_days'];
+          if (totalDaysVal != null) {
+            return double.tryParse(totalDaysVal.toString());
+          }
         }
+        return null;
+      } on DioException catch (e) {
+        final isTransient = e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout ||
+            e.type == DioExceptionType.connectionError;
+        debugPrint('calculateDaysFromApi DioException (attempt ${attempt + 1}): ${e.response?.statusCode} ${e.message}');
+        if (attempt == 0 && isTransient) {
+          await Future.delayed(const Duration(milliseconds: 400));
+          continue;
+        }
+        return null;
+      } catch (e) {
+        debugPrint('calculateDaysFromApi error: $e');
+        return null;
       }
-    } on DioException catch (e) {
-      debugPrint('calculateDaysFromApi DioException: ${e.message}');
-    } catch (e) {
-      debugPrint('calculateDaysFromApi error: $e');
     }
     return null;
   }

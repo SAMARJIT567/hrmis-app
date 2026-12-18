@@ -1946,7 +1946,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     return '1';
   }
 
-  void _fetchServerCalculatedDays(LeaveProvider global) {
+  void _fetchServerCalculatedDays(LeaveProvider global, {bool forceRetry = false}) {
     if (!_isHalfDay && !_isToDateSelected) return;
 
     final fromDateStr = DateFormat('yyyy-MM-dd').format(_fromDate);
@@ -1955,7 +1955,8 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     final leaveTypeId = _resolveNumericLeaveTypeId(policy);
     final requestKey = '$fromDateStr|$toDateStr|$leaveTypeId|$_isHalfDay';
 
-    if (_lastApiDaysKey == requestKey) return;
+    if (!forceRetry && _lastApiDaysKey == requestKey && _apiCalculatedDays != null) return;
+
     _lastApiDaysKey = requestKey;
 
     setState(() {
@@ -1969,17 +1970,20 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
       isHalfDay: _isHalfDay,
     ).then((serverDays) {
       if (mounted && _lastApiDaysKey == requestKey) {
+        if (serverDays == null) {
+          _lastApiDaysKey = null;
+        } else if (serverDays > 0) {
+          global.cacheServerDays(fromDateStr, toDateStr, policy?.title ?? 'Casual Leave', _isHalfDay, serverDays);
+          global.cacheServerDays(fromDateStr, toDateStr, leaveTypeId, _isHalfDay, serverDays);
+        }
         setState(() {
           _apiCalculatedDays = serverDays;
           _isLoadingApiDays = false;
         });
-        if (serverDays != null && serverDays > 0) {
-          global.cacheServerDays(fromDateStr, toDateStr, policy?.title ?? 'Casual Leave', _isHalfDay, serverDays);
-          global.cacheServerDays(fromDateStr, toDateStr, leaveTypeId, _isHalfDay, serverDays);
-        }
       }
     }).catchError((_) {
       if (mounted && _lastApiDaysKey == requestKey) {
+        _lastApiDaysKey = null;
         setState(() {
           _isLoadingApiDays = false;
         });
@@ -3495,25 +3499,30 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     if (_apiCalculatedDays == null) {
       return Padding(
         padding: EdgeInsets.only(top: 14.h),
-        child: Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(12.r),
-          decoration: BoxDecoration(
-            color: AppColors.error.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(10.r),
-            border: Border.all(color: AppColors.error.withOpacity(0.3)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline, size: 16.sp, color: AppColors.error),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Text(
-                  'Unable to fetch days from server. Please check connection and tap date to retry.',
-                  style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.error),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10.r),
+          onTap: () => _fetchServerCalculatedDays(global, forceRetry: true),
+          child: Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(12.r),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10.r),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, size: 16.sp, color: AppColors.error),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    'Unable to fetch days from server. Tap here to retry.',
+                    style: GoogleFonts.poppins(fontSize: 11.sp, color: AppColors.error, fontWeight: FontWeight.w500),
+                  ),
                 ),
-              ),
-            ],
+                Icon(Icons.refresh_rounded, size: 16.sp, color: AppColors.error),
+              ],
+            ),
           ),
         ),
       );

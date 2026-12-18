@@ -104,7 +104,7 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     final Map<DateTime, _CalendarDayStatus> leaveMap = {};
     for (final req in leaveProv.allRequests) {
       final reqStatus = req.status.toLowerCase();
-      if (reqStatus != 'approved' && reqStatus != 'pending') continue;
+      if (reqStatus != 'approved') continue;
 
       final fromParsed = EmployeeAttendanceProvider.parseDate(req.fromDate);
       final toParsed = EmployeeAttendanceProvider.parseDate(req.toDate);
@@ -267,31 +267,42 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            children: [
-              _buildMonthSelector(),
-              if (attendanceProv.isCalendarLoading)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12.r, vertical: 4.h),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4.r),
-                    child: LinearProgressIndicator(
-                      minHeight: 2.5.h,
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                      color: AppColors.primary,
+        child: RefreshIndicator(
+          onRefresh: () async {
+            await Future.wait([
+              attendanceProv.loadCalendarAttendance(
+                month: DateFormat('MM').format(_currentMonth),
+                year: DateFormat('yyyy').format(_currentMonth),
+              ),
+              leaveProv.loadLeaves(),
+            ]);
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            child: Column(
+              children: [
+                _buildMonthSelector(),
+                if (attendanceProv.isCalendarLoading)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12.r, vertical: 4.h),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4.r),
+                      child: LinearProgressIndicator(
+                        minHeight: 2.5.h,
+                        backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
-                ),
-              if (attendanceProv.calendarError != null)
-                _buildErrorBanner(attendanceProv),
-              _buildLegend(),
-              _buildCalendar(monthStatusMap),
-              _buildSummaryCards(monthStatusMap),
-              _buildSelectedDateInfo(monthStatusMap),
-              SizedBox(height: 20.h),
-            ],
+                if (attendanceProv.calendarError != null)
+                  _buildErrorBanner(attendanceProv),
+                _buildLegend(),
+                _buildCalendar(monthStatusMap),
+                _buildSummaryCards(monthStatusMap),
+                _buildSelectedDateInfo(monthStatusMap),
+                SizedBox(height: 20.h),
+              ],
+            ),
           ),
         ),
       ),

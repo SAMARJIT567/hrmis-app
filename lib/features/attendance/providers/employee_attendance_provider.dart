@@ -436,6 +436,56 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
     }
   }
 
+  void _upsertCheckInInList(
+    List<EmployeeAttendanceRecord> list,
+    DateTime now,
+    EmployeeAttendanceRecord newRecord,
+  ) {
+    list.removeWhere((r) => _isSameDay(r.date, now));
+    list.insert(0, newRecord);
+  }
+
+  EmployeeAttendanceRecord? _updateCheckOutInList(
+    List<EmployeeAttendanceRecord> list,
+    DateTime now,
+    String checkOutTime,
+    String? apiWorkHours,
+    double latitude,
+    double longitude,
+  ) {
+    final index = list.indexWhere((r) => _isSameDay(r.date, now));
+    if (index == -1) return null;
+
+    final record = list[index];
+    String workHours = '8h 0m';
+    if (apiWorkHours != null) {
+      workHours = apiWorkHours;
+    } else if (record.checkIn != null) {
+      try {
+        final checkInDt = DateFormat('hh:mm a').parse(record.checkIn!);
+        final checkInFull = DateTime(now.year, now.month, now.day, checkInDt.hour, checkInDt.minute);
+        final workDuration = now.difference(checkInFull);
+        workHours = '${workDuration.inHours}h ${workDuration.inMinutes % 60}m';
+      } catch (_) {}
+    }
+
+    final updated = EmployeeAttendanceRecord(
+      id: record.id,
+      date: record.date,
+      checkIn: record.checkIn,
+      checkOut: checkOutTime,
+      status: record.status,
+      workHours: workHours,
+      lateDuration: record.lateDuration,
+      leaveType: record.leaveType,
+      checkInSelfie: record.checkInSelfie,
+      latitude: latitude,
+      longitude: longitude,
+    );
+    list[index] = updated;
+    return updated;
+  }
+
   Future<bool> checkIn({required double latitude, required double longitude, String? imagePath, String? zoneId}) async {
     if (_isCheckedIn) return false;
     _isLoading = true;
@@ -457,8 +507,7 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
           ? response['data']['check_in'] as String
           : DateFormat('hh:mm a').format(now);
 
-      _records.removeWhere((r) => _isSameDay(r.date, now));
-      _records.insert(0, EmployeeAttendanceRecord(
+      final newRecord = EmployeeAttendanceRecord(
         id: response['data'] != null && response['data']['id'] != null
             ? response['data']['id'].toString()
             : DateTime.now().millisecondsSinceEpoch.toString(),
@@ -468,7 +517,10 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
         status: 'Present',
         workHours: null,
         lateDuration: null,
-      ));
+      );
+
+      _upsertCheckInInList(_records, now, newRecord);
+      _upsertCheckInInList(_calendarRecords, now, newRecord);
 
       _isCheckedIn = true;
       _currentCheckInTime = checkInTime;
@@ -508,41 +560,16 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
           ? response['data']['check_out'] as String
           : DateFormat('hh:mm a').format(now);
 
-      final index = _records.indexWhere((r) => _isSameDay(r.date, now));
-      if (index != -1) {
-        final record = _records[index];
-        String workHours = '8h 0m';
-        if (response['data'] != null && response['data']['work_hours'] != null) {
-          workHours = response['data']['work_hours'] as String;
-        } else if (record.checkIn != null) {
-          try {
-            final checkInDt = DateFormat('hh:mm a').parse(record.checkIn!);
-            final checkInFull = DateTime(now.year, now.month, now.day, checkInDt.hour, checkInDt.minute);
-            final workDuration = now.difference(checkInFull);
-            final hours = workDuration.inHours;
-            final minutes = workDuration.inMinutes % 60;
-            workHours = '${hours}h ${minutes}m';
-          } catch (_) {}
-        }
+      final apiWorkHours = response['data'] != null && response['data']['work_hours'] != null
+          ? response['data']['work_hours'] as String
+          : null;
 
-        _records[index] = EmployeeAttendanceRecord(
-          id: record.id,
-          date: record.date,
-          checkIn: record.checkIn,
-          checkOut: checkOutTime,
-          status: record.status,
-          workHours: workHours,
-          lateDuration: record.lateDuration,
-          leaveType: record.leaveType,
-          checkInSelfie: record.checkInSelfie,
-          latitude: latitude,
-          longitude: longitude,
-        );
-      }
+      final updatedMain = _updateCheckOutInList(_records, now, checkOutTime, apiWorkHours, latitude, longitude);
+      _updateCheckOutInList(_calendarRecords, now, checkOutTime, apiWorkHours, latitude, longitude);
 
       _isCheckedIn = false;
-      _currentCheckInTime = index != -1 ? _records[index].checkIn : null;
-      _currentLateDuration = index != -1 ? _records[index].lateDuration : null;
+      _currentCheckInTime = updatedMain?.checkIn;
+      _currentLateDuration = updatedMain?.lateDuration;
       _isLoading = false;
       notifyListeners();
       return true;
