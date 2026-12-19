@@ -476,6 +476,7 @@ class AppHelpers {
     required DateTime initialDate,
     required DateTime firstDate,
     required DateTime lastDate,
+    VoidCallback? onClear,
   }) async {
     final safeFirstDate = DateTime(firstDate.year, firstDate.month, firstDate.day);
     final normLast = DateTime(lastDate.year, lastDate.month, lastDate.day);
@@ -505,6 +506,17 @@ class AppHelpers {
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('Cancel'),
                     ),
+                    if (onClear != null)
+                      CupertinoButton(
+                        onPressed: () {
+                          onClear();
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text(
+                          'Clear',
+                          style: TextStyle(color: CupertinoColors.destructiveRed),
+                        ),
+                      ),
                     CupertinoButton(
                       onPressed: () => Navigator.pop(ctx, selectedDate),
                       child: const Text(
@@ -521,6 +533,58 @@ class AppHelpers {
                     minimumDate: safeFirstDate,
                     maximumDate: safeLastDate,
                     onDateTimeChanged: (date) => selectedDate = date,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (onClear != null) {
+      DateTime selectedDate = clampedInitial;
+      return await showDialog<DateTime>(
+        context: context,
+        builder: (ctx) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CalendarDatePicker(
+                  initialDate: clampedInitial,
+                  firstDate: safeFirstDate,
+                  lastDate: safeLastDate,
+                  onDateChanged: (date) => selectedDate = date,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Row(
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          onClear();
+                          Navigator.pop(ctx);
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.red.shade600,
+                        ),
+                        child: const Text('Clear Date'),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 4),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, selectedDate),
+                        child: const Text('OK'),
+                      ),
+                    ],
                   ),
                 ),
               ],

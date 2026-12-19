@@ -3064,7 +3064,20 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Prefix Holiday (Before From Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Prefix Holiday (Before From Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                        if (_prefixFromDate != null || _prefixToDate != null)
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              _prefixFromDate = null;
+                              _prefixToDate = null;
+                            }),
+                            child: Text('Clear', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppColors.error)),
+                          ),
+                      ],
+                    ),
                     SizedBox(height: 6.h),
                     Row(
                       children: [
@@ -3099,7 +3112,20 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
                     if (_prefixFromDate != null || _prefixToDate != null)
                       _buildHolidayPeriodStatusBanner(prefixStatus.valid, prefixStatus.message),
                     SizedBox(height: 10.h),
-                    Text('Suffix Holiday (After To Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Suffix Holiday (After To Date)', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+                        if (_suffixFromDate != null || _suffixToDate != null)
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              _suffixFromDate = null;
+                              _suffixToDate = null;
+                            }),
+                            child: Text('Clear', style: GoogleFonts.poppins(fontSize: 11.sp, fontWeight: FontWeight.w600, color: AppColors.error)),
+                          ),
+                      ],
+                    ),
                     SizedBox(height: 6.h),
                     Row(
                       children: [
@@ -3188,6 +3214,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
           initialDate: init,
           firstDate: safeFirst,
           lastDate: safeLast,
+          onClear: value != null ? onClear : null,
         );
         if (picked != null && mounted) onPicked(picked);
       },
@@ -3205,8 +3232,12 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
             ),
             if (value != null)
               GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: onClear,
-                child: Icon(Icons.close_rounded, size: 14.sp, color: AppColors.textSecondary),
+                child: Padding(
+                  padding: EdgeInsets.only(left: 4.w),
+                  child: Icon(Icons.close_rounded, size: 16.sp, color: AppColors.textSecondary),
+                ),
               ),
           ],
         ),
