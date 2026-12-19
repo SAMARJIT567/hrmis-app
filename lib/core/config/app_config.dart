@@ -3,7 +3,10 @@
 import 'package:flutter/foundation.dart';
 
 class AppConfig {
-  static const bool useLiveServer = false;
+  static const bool useLiveServer = bool.fromEnvironment(
+    'USE_LIVE_SERVER',
+    defaultValue: false,
+  );
 
   static const String liveDomain = 'https://aidchrmis.in';
   static const String localIp = '192.168.0.237';

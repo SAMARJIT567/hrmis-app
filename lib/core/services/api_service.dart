@@ -78,7 +78,11 @@ class ApiService {
     log('Leave API Base URL updated to: $leaveUrl');
   }
 
-  void init() {
+  Future<void>? _initFuture;
+
+  Future<void> init() => _initFuture ??= _doInit();
+
+  Future<void> _doInit() async {
     // 1. Initialize Main Dio (Port 8000)
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
@@ -100,27 +104,28 @@ class ApiService {
       },
     ));
 
-    // Load custom URL for main API if saved
-    SharedPreferences.getInstance().then((prefs) {
+    // Setup Interceptors for both
+    _setupInterceptors(_dio);
+    _setupInterceptors(_leaveDio);
+
+    // Load custom URL for main API if saved before any provider fires requests
+    try {
+      final prefs = await SharedPreferences.getInstance();
       final savedUrl = prefs.getString('custom_api_url');
       if (savedUrl != null && savedUrl.isNotEmpty) {
         if (AppConfig.useLiveServer && (savedUrl.contains('192.168.') || savedUrl.contains('localhost'))) {
-          prefs.remove('custom_api_url');
+          await prefs.remove('custom_api_url');
           return;
         }
         if (!AppConfig.useLiveServer && savedUrl.contains('aidchrmis.in')) {
-          prefs.remove('custom_api_url');
+          await prefs.remove('custom_api_url');
           return;
         }
         updateBaseUrl(savedUrl);
       }
-    }).catchError((e) {
+    } catch (e) {
       log('Error loading custom API URL: $e');
-    });
-
-    // Setup Interceptors for both
-    _setupInterceptors(_dio);
-    _setupInterceptors(_leaveDio);
+    }
   }
 
   void _setupInterceptors(Dio dioInstance) {

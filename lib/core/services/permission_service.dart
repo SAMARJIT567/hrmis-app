@@ -7,6 +7,7 @@
 
 import 'dart:io' show Platform;
 
+import 'package:camera/camera.dart' show CameraException;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:geolocator/geolocator.dart';
@@ -62,24 +63,36 @@ class PermissionService {
     return await Geolocator.openLocationSettings();
   }
 
-  /// Returns true if [error] is a [PlatformException] caused by denied or
-  /// restricted camera, photo library, microphone, or storage permissions.
+  ({String code, String? message})? _extractError(Object error) {
+    if (error is CameraException) {
+      return (code: error.code, message: error.description);
+    }
+    if (error is PlatformException) {
+      return (code: error.code, message: error.message);
+    }
+    return null;
+  }
+
+  /// Returns true if [error] is a [CameraException] or [PlatformException]
+  /// caused by denied or restricted camera, photo library, microphone, or storage permissions.
   bool isPermissionDeniedError(Object error) {
-    if (error is! PlatformException) return false;
-    final code = error.code.toLowerCase();
+    final extracted = _extractError(error);
+    if (extracted == null) return false;
+    final code = extracted.code.toLowerCase();
     return code.contains('denied') ||
         code.contains('restricted') ||
         code.contains('permission');
   }
 
-  /// Maps a [PlatformException] from `camera`, `image_picker`, or `file_picker`
-  /// into a user-friendly message.
+  /// Maps a [CameraException] or [PlatformException] from `camera`, `image_picker`,
+  /// or `file_picker` into a user-friendly message.
   String classifyMediaException(Object error) {
-    if (error is! PlatformException) {
+    final extracted = _extractError(error);
+    if (extracted == null) {
       return error.toString();
     }
 
-    final code = error.code.toLowerCase();
+    final code = extracted.code.toLowerCase();
     if (code.contains('camera')) {
       return 'Camera access is denied. Please enable camera permission in Settings.';
     }
@@ -98,6 +111,6 @@ class PermissionService {
       return 'Required permission was denied. Please enable access in Settings.';
     }
 
-    return error.message ?? 'An unexpected device error occurred.';
+    return extracted.message ?? 'An unexpected device error occurred.';
   }
 }

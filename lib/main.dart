@@ -16,6 +16,7 @@ import 'features/leave/providers/leave_provider.dart';
 import 'features/profile/providers/profile_provider.dart';
 import 'features/attendance/providers/office_settings_provider.dart';
 import 'core/providers/navigation_provider.dart';
+import 'core/services/api_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +32,7 @@ void main() async {
   };
 
   await SharedPreferences.getInstance();
+  await ApiService().init();
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
