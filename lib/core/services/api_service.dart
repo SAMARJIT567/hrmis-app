@@ -344,9 +344,10 @@ class ApiService {
     String? tourAdvance,
     String? tourResponsibilityScope,
     String? tourSecondaryZoneId,
+    String? editableId,
   }) async {
     try {
-      final bool halfDayFlag = isHalfDay == 'yes' || days == 0.5;
+      final bool halfDayFlag = isHalfDay == 'yes';
       final bool hasMainFile = filePath != null && filePath.isNotEmpty;
       final bool hasBirthFile = birthAttachmentPath != null && birthAttachmentPath.isNotEmpty;
 
@@ -376,6 +377,7 @@ class ApiService {
         if (tourAdvance != null && tourAdvance.isNotEmpty) 'tour_advance': tourAdvance,
         if (tourResponsibilityScope != null && tourResponsibilityScope.isNotEmpty) 'tour_responsibility_scope': tourResponsibilityScope,
         if (tourSecondaryZoneId != null && tourSecondaryZoneId.isNotEmpty) 'tour_secondary_zone_id': tourSecondaryZoneId,
+        if (editableId != null && editableId.isNotEmpty) 'editable_id': editableId,
       };
 
       dynamic data;
@@ -405,30 +407,10 @@ class ApiService {
         return response.data;
       }
       if (response.data is String) {
-        final str = (response.data as String).toLowerCase();
-        if (str.contains('already applied')) {
-          return {
-            'status': 'error',
-            'message': 'Leave or Tour is already applied for these selected dates. Please choose different dates.',
-          };
-        }
-        if (str.contains('leave not available') || str.contains('not available')) {
-          return {
-            'status': 'error',
-            'message': 'Insufficient leave balance. You do not have enough days available for this leave type.',
-          };
-        }
-        if (str.contains('past dates') || str.contains('back_date')) {
-          return {
-            'status': 'error',
-            'message': 'You cannot apply for leave for past dates as per policy.',
-          };
-        }
-        if (str.contains('medical certificate is mandatory') || str.contains('certificate is mandatory')) {
-          return {
-            'status': 'error',
-            'message': 'Supporting document is mandatory for this application.',
-          };
+        final rawStr = response.data as String;
+        final extracted = _extractLaravelErrorMessage(rawStr);
+        if (extracted != null) {
+          return {'status': 'error', 'message': extracted};
         }
       }
       return {
@@ -438,6 +420,58 @@ class ApiService {
     } on DioException catch (e) {
       throw _handleError(e);
     }
+  }
+
+  String? _extractLaravelErrorMessage(String htmlOrText) {
+    final alertMatch = RegExp(
+      r'''<div[^>]*class=["'][^"']*alert[^"']*alert-danger[^"']*["'][^>]*>([\s\S]*?)</div>''',
+      caseSensitive: false,
+    ).firstMatch(htmlOrText);
+    if (alertMatch != null) {
+      final cleaned = alertMatch
+          .group(1)!
+          .replaceAll(RegExp(r'<[^>]*>'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .replaceAll('&times;', '')
+          .replaceAll('×', '')
+          .trim();
+      if (cleaned.isNotEmpty) return cleaned;
+    }
+
+    final str = htmlOrText.toLowerCase();
+    if (str.contains('already applied')) {
+      return 'Leave or Tour is already applied for these selected dates. Please choose different dates.';
+    }
+    if (str.contains('leave not available') || str.contains('not available')) {
+      return 'Insufficient leave balance. You do not have enough days available for this leave type.';
+    }
+    if (str.contains('minimum allowed')) {
+      final m = RegExp(r'minimum allowed leave is\s*[\d.]+', caseSensitive: false).firstMatch(htmlOrText);
+      return m != null ? m.group(0)! : 'Requested leave duration is below the minimum allowed days.';
+    }
+    if (str.contains('maximum allowed')) {
+      final m = RegExp(r'maximum allowed leave is\s*[\d.]+', caseSensitive: false).firstMatch(htmlOrText);
+      return m != null ? m.group(0)! : 'Requested leave duration exceeds the maximum allowed days.';
+    }
+    if (str.contains('restricted holiday')) {
+      return 'Selected date is not a restricted holiday.';
+    }
+    if (str.contains('birth certificate')) {
+      return 'Birth Certificate is mandatory for this leave type.';
+    }
+    if (str.contains('medical certificate is mandatory') || str.contains('certificate is mandatory')) {
+      return 'Supporting document is mandatory for this application.';
+    }
+    if (str.contains('prefix')) {
+      return 'Invalid Prefix Holiday dates. Prefix dates must be continuous holidays/weekends immediately before From Date.';
+    }
+    if (str.contains('suffix')) {
+      return 'Invalid Suffix Holiday dates. Suffix dates must be continuous holidays/weekends immediately after To Date.';
+    }
+    if (str.contains('past dates') || str.contains('backdate') || str.contains('back_date')) {
+      return 'You cannot apply for leave for past dates as per policy.';
+    }
+    return null;
   }
 
   Future<Map<String, dynamic>> getLeaveBalance() async {
@@ -512,9 +546,174 @@ class ApiService {
 
   // ─── FINANCE METHODS (Port 8003) ────────────────────────────────
   static String? _financeCookieCache;
+  static Map<String, dynamic>? _tourContextCache;
+  static String? _tourContextCacheToken;
+  static Map<String, String>? _fullHolidayNamesCache;
+  static String? _fullHolidayCacheToken;
 
   static void clearFinanceSession() {
     _financeCookieCache = null;
+  }
+
+  static void clearTourContextCache() {
+    _tourContextCache = null;
+    _tourContextCacheToken = null;
+    _fullHolidayNamesCache = null;
+    _fullHolidayCacheToken = null;
+  }
+
+  /// Fetches the backend's `fullHolidayNamesMap` (`YYYY-MM-DD -> Holiday Name`)
+  /// from the Leave web form without modifying backend files.
+  Future<Map<String, String>> fetchFullHolidayNamesMap() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token') ?? '';
+      if (token.isEmpty) return {};
+      if (_fullHolidayNamesCache != null && _fullHolidayCacheToken == token) {
+        return _fullHolidayNamesCache!;
+      }
+
+      final baseWebUrl = leaveBaseUrl.replaceAll(RegExp(r'/api/?$'), '');
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        followRedirects: false,
+        validateStatus: (status) => status != null && status < 500,
+      ));
+
+      final res = await dio.get(
+        '$baseWebUrl/apply',
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: {'Authorization': 'Bearer $token'},
+        ),
+      );
+      if (res.statusCode != 200) return {};
+
+      final html = res.data?.toString() ?? '';
+      final match = RegExp(
+        r'var\s+fullHolidayNamesMap\s*=\s*(\{[\s\S]*?\})\s*;',
+      ).firstMatch(html);
+      if (match == null) return {};
+
+      final decoded = jsonDecode(match.group(1)!);
+      if (decoded is Map) {
+        final result = decoded.map(
+          (k, v) => MapEntry(k.toString(), v?.toString() ?? 'Holiday'),
+        );
+        _fullHolidayNamesCache = result;
+        _fullHolidayCacheToken = token;
+        return result;
+      }
+      return {};
+    } catch (e) {
+      debugPrint('⚠️ fetchFullHolidayNamesMap error: $e');
+      return {};
+    }
+  }
+
+  /// Fetches whether the current user has both Primary and Secondary Tour
+  /// Responsibilities configured on the backend by inspecting the web form.
+  Future<Map<String, dynamic>> fetchTourResponsibilityContext() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token') ?? '';
+      if (token.isEmpty) {
+        return {'has_both': false, 'secondary_zones': <Map<String, String>>[]};
+      }
+      if (_tourContextCache != null && _tourContextCacheToken == token) {
+        return _tourContextCache!;
+      }
+
+      final baseWebUrl = leaveBaseUrl.replaceAll(RegExp(r'/api/?$'), '');
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        followRedirects: false,
+        validateStatus: (status) => status != null && status < 500,
+      ));
+
+      // Use Authorization: Bearer so AuthenticateJWT authenticates without
+      // stripping ?type=tour via redirect()->to($request->url()).
+      final res = await dio.get(
+        '$baseWebUrl/apply',
+        queryParameters: {'type': 'tour'},
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: {'Authorization': 'Bearer $token'},
+        ),
+      );
+
+      final html = res.data?.toString() ?? '';
+      final isLoginPage = html.contains('name="emp_code"') ||
+          html.contains('id="loginForm"');
+      if (isLoginPage || res.statusCode != 200) {
+        return {'has_both': false, 'secondary_zones': <Map<String, String>>[]};
+      }
+
+      final hasBoth = html.contains('id="tour_responsibility_scope"') ||
+          html.contains("id='tour_responsibility_scope'") ||
+          html.contains('name="tour_responsibility_scope"');
+
+      final List<Map<String, String>> secondaryZones = [];
+      if (hasBoth) {
+        final selectMatch = RegExp(
+          r'''<select[^>]*name=["']tour_secondary_zone_id["'][^>]*>([\s\S]*?)</select>''',
+          caseSensitive: false,
+        ).firstMatch(html);
+
+        if (selectMatch != null) {
+          final optionsHtml = selectMatch.group(1) ?? '';
+          final optionMatches = RegExp(
+            r'''<option[^>]*value=["'](\d+)["'][^>]*>([\s\S]*?)</option>''',
+            caseSensitive: false,
+          ).allMatches(optionsHtml);
+          for (final m in optionMatches) {
+            final id = m.group(1)?.trim() ?? '';
+            final name = (m.group(2) ?? '').replaceAll(RegExp(r'<[^>]*>'), '').trim();
+            if (id.isNotEmpty && name.isNotEmpty) {
+              secondaryZones.add({'id': id, 'name': name});
+            }
+          }
+        } else {
+          final hiddenMatch = RegExp(
+            r'''<input[^>]*name=["']tour_secondary_zone_id["'][^>]*value=["'](\d+)["']''',
+            caseSensitive: false,
+          ).firstMatch(html);
+          if (hiddenMatch != null) {
+            final id = hiddenMatch.group(1)?.trim() ?? '';
+            String zoneName = 'Secondary Zone';
+            final secOptMatch = RegExp(
+              r'''<option[^>]*value=["']secondary["'][^>]*>([\s\S]*?)</option>''',
+              caseSensitive: false,
+            ).firstMatch(html);
+            if (secOptMatch != null) {
+              final optText = (secOptMatch.group(1) ?? '')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim();
+              final parenMatch = RegExp(r'\(([^)]+)\)').firstMatch(optText);
+              if (parenMatch != null && (parenMatch.group(1)?.trim().isNotEmpty ?? false)) {
+                zoneName = parenMatch.group(1)!.trim();
+              }
+            }
+            if (id.isNotEmpty) {
+              secondaryZones.add({'id': id, 'name': zoneName});
+            }
+          }
+        }
+      }
+
+      final result = <String, dynamic>{
+        'has_both': hasBoth,
+        'secondary_zones': secondaryZones,
+      };
+      _tourContextCache = result;
+      _tourContextCacheToken = token;
+      return result;
+    } catch (e) {
+      debugPrint('⚠️ fetchTourResponsibilityContext error: $e');
+      return {'has_both': false, 'secondary_zones': <Map<String, String>>[]};
+    }
   }
 
   Future<String> fetchPayslipHtml({required int month, required int year, bool isRetry = false}) async {

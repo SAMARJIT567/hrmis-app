@@ -388,6 +388,7 @@ class AuthProvider extends ChangeNotifier {
       // Ignore errors on logout
     } finally {
       ApiService.clearFinanceSession();
+      ApiService.clearTourContextCache();
       await _clearSession();
     }
   }

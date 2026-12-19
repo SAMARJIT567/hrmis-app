@@ -101,13 +101,22 @@ class EmployeeAttendanceProvider extends ChangeNotifier {
   }
 
   /// Returns true when [date] is a week-off according to backend [_calendarRoster]
-  /// (any weekday key whose value is null), falling back to [_calendarWeekend].
+  /// (any weekday key whose value is null), backend [_calendarWeekend], or 2nd/4th Saturday.
   bool isWeekendDay(DateTime date) {
     final dayKey = DateFormat('EEEE').format(date).toLowerCase();
-    if (_calendarRoster != null) {
-      return _calendarRoster![dayKey] == null;
+    if (_calendarRoster != null && _calendarRoster![dayKey] == null) {
+      return true;
     }
-    return dayKey == _calendarWeekend.toLowerCase();
+    if (dayKey == _calendarWeekend.toLowerCase()) {
+      return true;
+    }
+    if (date.weekday == DateTime.saturday) {
+      final weekOfMonth = (date.day / 7).ceil();
+      if (weekOfMonth == 2 || weekOfMonth == 4) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static const Map<String, String> _statusMap = {

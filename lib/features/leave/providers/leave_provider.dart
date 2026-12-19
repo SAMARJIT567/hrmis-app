@@ -459,6 +459,7 @@ class LeaveProvider extends ChangeNotifier {
     String? tourAdvance,
     String? tourResponsibilityScope,
     String? tourSecondaryZoneId,
+    String? editableId,
   }) async {
     _isLoading = true;
     _lastErrorMessage = null;
@@ -503,6 +504,7 @@ class LeaveProvider extends ChangeNotifier {
         tourAdvance: tourAdvance,
         tourResponsibilityScope: tourResponsibilityScope,
         tourSecondaryZoneId: tourSecondaryZoneId,
+        editableId: editableId,
       );
 
       final rawMsg = response['message']?.toString() ?? response['error']?.toString() ?? '';
@@ -521,8 +523,11 @@ class LeaveProvider extends ChangeNotifier {
           resolvedTypeName = matchedPolicy.title;
         }
 
+        final optimisticId = (editableId != null && editableId.isNotEmpty)
+            ? editableId
+            : (response['id'] ?? response['data']?['id'] ?? DateTime.now().millisecondsSinceEpoch).toString();
         final optimisticReq = LeaveRequest(
-          id: (response['id'] ?? response['data']?['id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+          id: optimisticId,
           employeeId: employeeId,
           employeeName: currentUserName,
           department: currentUserDept,

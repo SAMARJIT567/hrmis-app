@@ -209,6 +209,32 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
     }
   }
 
+  String getStatusCode(String? status) {
+    if (status == null) return '';
+    switch (status) {
+      case 'Present':
+      case 'Late':
+      case 'Late In':
+        return 'P';
+      case 'Absent':
+        return 'A';
+      case 'Leave':
+        return 'L';
+      case 'Holiday':
+        return 'H';
+      case 'Weekend':
+        return 'WE';
+      case 'Tour':
+        return 'T';
+      case 'Half Day':
+        return 'HD';
+      case 'Early Out':
+        return 'EO';
+      default:
+        return '';
+    }
+  }
+
   String getStatusIcon(String? status) {
     if (status == null) return '-';
     switch (status) {
@@ -470,7 +496,8 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
             final dayInfo = monthStatusMap[date];
             final displayStatus = dayInfo?.status ?? '';
 
-            // Determine color and text color matching backend colors
+            // Determine color and text color matching web registry look
+            final isNeutralOff = displayStatus == 'Weekend' || displayStatus == 'Holiday';
             Color cellBgColor = isSelected
                 ? AppColors.primary.withValues(alpha: 0.15)
                 : Colors.grey.withValues(alpha: 0.12);
@@ -480,10 +507,16 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
             Border? border;
 
             if (displayStatus.isNotEmpty) {
-              cellBgColor = dayInfo?.isPending == true
-                  ? getStatusColor(displayStatus).withValues(alpha: 0.55)
-                  : getStatusColor(displayStatus);
-              textColor = Colors.white;
+              if (isNeutralOff) {
+                cellBgColor = const Color(0xFFF1F5F9);
+                textColor = const Color(0xFF334155);
+                border = Border.all(color: const Color(0xFFCBD5E1), width: 1.r);
+              } else {
+                cellBgColor = dayInfo?.isPending == true
+                    ? getStatusColor(displayStatus).withValues(alpha: 0.55)
+                    : getStatusColor(displayStatus);
+                textColor = Colors.white;
+              }
             }
 
             if (isSelected) {
@@ -492,49 +525,27 @@ class _AttendanceCalendarScreenState extends State<AttendanceCalendarScreen> {
               border = Border.all(color: Colors.redAccent, width: 2.r);
             }
 
-            final leaveTypeName = dayInfo?.leaveTypeName ?? '';
+            final statusCode = getStatusCode(displayStatus.isEmpty ? null : displayStatus);
 
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 30.r,
-                    height: 30.r,
-                    decoration: BoxDecoration(
-                      color: cellBgColor,
-                      shape: BoxShape.circle,
-                      border: border,
-                    ),
-                    child: Center(
-                      child: Text(
-                        '${day.day}',
-                        style: GoogleFonts.poppins(
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.bold,
-                          color: textColor,
-                        ),
-                      ),
+              child: Container(
+                width: 34.r,
+                height: 34.r,
+                decoration: BoxDecoration(
+                  color: cellBgColor,
+                  shape: BoxShape.circle,
+                  border: border,
+                ),
+                child: Center(
+                  child: Text(
+                    statusCode.isNotEmpty ? statusCode : '${day.day}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.5.sp,
+                      fontWeight: FontWeight.w700,
+                      color: textColor,
                     ),
                   ),
-                  if (leaveTypeName.isNotEmpty) ...[
-                    SizedBox(height: 1.h),
-                    Flexible(
-                      child: Text(
-                        leaveTypeName,
-                        style: GoogleFonts.poppins(
-                          fontSize: 7.sp,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.blue,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             );
           },

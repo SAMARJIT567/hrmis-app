@@ -19,6 +19,20 @@ class LeaveRequest {
   final String? approvedBy;
   final String? remarks;
   final String? attachment;
+  final String? prefixFromDate;
+  final String? prefixToDate;
+  final String? suffixFromDate;
+  final String? suffixToDate;
+  final bool? isLeavingHq;
+  final String? leavingLocation;
+  final String? alternatePhoneNumber;
+  final String? childName;
+  final String? childBirthDate;
+  final String? tourAdvance;
+  final String? tourResponsibilityScope;
+  final String? tourSecondaryZoneId;
+  final String? halfDayOn;
+  final String? halfDayType;
 
   const LeaveRequest({
     required this.id,
@@ -35,6 +49,20 @@ class LeaveRequest {
     this.approvedBy,
     this.remarks,
     this.attachment,
+    this.prefixFromDate,
+    this.prefixToDate,
+    this.suffixFromDate,
+    this.suffixToDate,
+    this.isLeavingHq,
+    this.leavingLocation,
+    this.alternatePhoneNumber,
+    this.childName,
+    this.childBirthDate,
+    this.tourAdvance,
+    this.tourResponsibilityScope,
+    this.tourSecondaryZoneId,
+    this.halfDayOn,
+    this.halfDayType,
   });
 
   factory LeaveRequest.fromJson(
@@ -73,6 +101,8 @@ class LeaveRequest {
       resolvedStatus = 'rejected';
     } else if (resolvedStatus == 'submited' || resolvedStatus == 'submitted' || resolvedStatus == 'pending') {
       resolvedStatus = 'pending';
+    } else if (resolvedStatus == 'revert' || resolvedStatus == 'reverted') {
+      resolvedStatus = 'reverted';
     } else if (resolvedStatus == 'closed') {
       resolvedStatus = 'closed';
     }
@@ -125,6 +155,22 @@ class LeaveRequest {
         ? rawAttachment
         : null;
 
+    String? cleanNullable(dynamic val) {
+      if (val == null) return null;
+      final s = val.toString().trim();
+      return (s.isEmpty || s == 'null') ? null : s;
+    }
+
+    bool? parseLeavingHq(dynamic val) {
+      if (val == null) return null;
+      if (val is bool) return val;
+      if (val is num) return val != 0;
+      final s = val.toString().trim().toLowerCase();
+      if (s == '1' || s == 'true' || s == 'yes' || s == 'on') return true;
+      if (s == '0' || s == 'false' || s == 'no') return false;
+      return null;
+    }
+
     return LeaveRequest(
       id: json['id']?.toString() ?? '',
       employeeId: json['employee_id']?.toString() ?? json['user_id']?.toString() ?? json['emp_id']?.toString() ?? json['emp_code']?.toString() ?? '',
@@ -140,6 +186,20 @@ class LeaveRequest {
       approvedBy: json['approved_by']?.toString(),
       remarks: json['remarks']?.toString(),
       attachment: attachment,
+      prefixFromDate: cleanNullable(json['prefix_from_date']),
+      prefixToDate: cleanNullable(json['prefix_to_date']),
+      suffixFromDate: cleanNullable(json['suffix_from_date']),
+      suffixToDate: cleanNullable(json['suffix_to_date']),
+      isLeavingHq: parseLeavingHq(json['is_leaving_hq']),
+      leavingLocation: cleanNullable(json['leaving_location']),
+      alternatePhoneNumber: cleanNullable(json['alternate_phone_number']),
+      childName: cleanNullable(json['child_name']),
+      childBirthDate: cleanNullable(json['child_DOB'] ?? json['birthdate']),
+      tourAdvance: cleanNullable(json['tour_advance']),
+      tourResponsibilityScope: cleanNullable(json['tour_responsibility_scope']),
+      tourSecondaryZoneId: cleanNullable(json['tour_secondary_zone_id']),
+      halfDayOn: cleanNullable(json['half_day_on'] ?? json['half_day']),
+      halfDayType: cleanNullable(json['is_half_type'] ?? json['half_day_type']),
     );
   }
 }
