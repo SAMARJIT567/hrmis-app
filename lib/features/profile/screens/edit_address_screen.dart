@@ -338,6 +338,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                           isRequired: true,
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.done,
+                          maxLength: 6,
                           hint: '6-digit PIN',
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) return 'PIN required';
@@ -482,6 +483,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                             isRequired: true,
                             keyboardType: TextInputType.number,
                             textInputAction: TextInputAction.done,
+                            maxLength: 6,
                             hint: '6-digit PIN',
                             validator: (val) {
                               if (_sameAsPresent) return null;
@@ -580,7 +582,8 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     String? hint,
     bool isRequired = false,
     TextInputType keyboardType = TextInputType.text,
-    TextInputAction? textInputAction,
+    TextInputAction? textInputAction = TextInputAction.next,
+    int? maxLength,
     String? Function(String?)? validator,
   }) {
     return Padding(
@@ -614,11 +617,13 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
             controller: controller,
             keyboardType: keyboardType,
             textInputAction: textInputAction,
+            maxLength: maxLength,
             style: GoogleFonts.poppins(
               fontSize: 13.sp,
               color: AppColors.textPrimary,
             ),
             decoration: InputDecoration(
+              counterText: maxLength != null ? '' : null,
               hintText: hint,
               hintStyle: GoogleFonts.poppins(
                 fontSize: 12.sp,

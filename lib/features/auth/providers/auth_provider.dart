@@ -445,12 +445,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Call Backend API
-      try {
-        await _apiService.updateAddress(addressFields);
-      } catch (apiErr) {
-        debugPrint('⚠️ [AuthProvider] updateAddress backend warning: $apiErr');
-      }
+      // 1. Call Backend API (fail honestly if backend rejects/errors)
+      await _apiService.updateAddress(addressFields);
 
       // 2. Update local raw data and user model
       final Map<String, dynamic> updatedRaw = Map<String, dynamic>.from(_currentUser!.rawData ?? {});

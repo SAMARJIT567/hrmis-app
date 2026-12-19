@@ -262,11 +262,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 SizedBox(height: 16.h),
                 Text(
                   user?.name ?? 'User Name',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 20.sp, fontWeight: FontWeight.w700, color: Colors.white),
                 ),
                 SizedBox(height: 6.h),
                 Text(
                   user?.designation.isNotEmpty == true ? user!.designation : (user?.email ?? 'user@company.com'),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13.sp, color: Colors.white.withOpacity(0.85)),
                 ),
                 SizedBox(height: 8.h),
@@ -282,9 +288,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Icon(AppHelpers.getDepartmentIcon(user?.department ?? ''), size: 14.sp, color: Colors.white70),
                       SizedBox(width: 6.w),
-                      Text(
-                        user?.department.isNotEmpty == true ? user!.department : 'General Department',
-                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500, color: Colors.white),
+                      Flexible(
+                        child: Text(
+                          user?.department.isNotEmpty == true ? user!.department : 'General Department',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500, color: Colors.white),
+                        ),
                       ),
                     ],
                   ),

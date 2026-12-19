@@ -151,6 +151,7 @@ class LeaveProvider extends ChangeNotifier {
 
   Future<void> loadLeaves() async {
     _isLoading = true;
+    _lastErrorMessage = null;
     notifyListeners();
 
     try {
@@ -382,6 +383,7 @@ class LeaveProvider extends ChangeNotifier {
         }
       } catch (e) {
         debugPrint('❌ Error loading leaves: $e');
+        _lastErrorMessage = e.toString().replaceFirst('Exception: ', '');
         // Keep existing _all on network/parsing error to prevent blank screen
       }
 
@@ -653,21 +655,36 @@ class LeaveProvider extends ChangeNotifier {
 
         final idx = _all.indexWhere((r) => r.id == req.id);
         if (idx != -1) {
+          final existing = _all[idx];
           _all[idx] = LeaveRequest(
-            id: _all[idx].id,
-            employeeId: _all[idx].employeeId,
-            employeeName: _all[idx].employeeName,
-            department: _all[idx].department,
-            leaveType: _all[idx].leaveType,
-            fromDate: _all[idx].fromDate,
-            toDate: _all[idx].toDate,
+            id: existing.id,
+            employeeId: existing.employeeId,
+            employeeName: existing.employeeName,
+            department: existing.department,
+            leaveType: existing.leaveType,
+            fromDate: existing.fromDate,
+            toDate: existing.toDate,
             days: serverDays,
-            reason: _all[idx].reason,
-            status: _all[idx].status,
-            appliedOn: _all[idx].appliedOn,
-            approvedBy: _all[idx].approvedBy,
-            remarks: _all[idx].remarks,
-            attachment: _all[idx].attachment,
+            reason: existing.reason,
+            status: existing.status,
+            appliedOn: existing.appliedOn,
+            approvedBy: existing.approvedBy,
+            remarks: existing.remarks,
+            attachment: existing.attachment,
+            prefixFromDate: existing.prefixFromDate,
+            prefixToDate: existing.prefixToDate,
+            suffixFromDate: existing.suffixFromDate,
+            suffixToDate: existing.suffixToDate,
+            isLeavingHq: existing.isLeavingHq,
+            leavingLocation: existing.leavingLocation,
+            alternatePhoneNumber: existing.alternatePhoneNumber,
+            childName: existing.childName,
+            childBirthDate: existing.childBirthDate,
+            tourAdvance: existing.tourAdvance,
+            tourResponsibilityScope: existing.tourResponsibilityScope,
+            tourSecondaryZoneId: existing.tourSecondaryZoneId,
+            halfDayOn: existing.halfDayOn,
+            halfDayType: existing.halfDayType,
           );
           if (notify) {
             _applyFilter();

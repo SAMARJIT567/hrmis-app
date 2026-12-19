@@ -2355,7 +2355,7 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
                 children: [
                   if (!widget.isTour)
                     _buildLeaveTypeDropdown(leaveTypes, globalLeaveProvider),
-                  if (!widget.isTour && _selectedLeaveType == 'Casual Leave') _buildHalfDayToggle(globalLeaveProvider),
+                  if (!widget.isTour && _isCasualLeave(globalLeaveProvider)) _buildHalfDayToggle(globalLeaveProvider),
                   _buildDatePickers(globalLeaveProvider),
                   if (!widget.isTour && _isCasualLeave(globalLeaveProvider)) _buildPrefixSuffixSection(),
                   if (!widget.isTour && _isChildCareLeave(globalLeaveProvider)) _buildChildCareSection(),
@@ -3174,9 +3174,11 @@ class _LeaveApplySheetState extends State<LeaveApplySheet> {
     return GestureDetector(
       onTap: () async {
         final safeFirst = DateTime(firstDate.year, firstDate.month, firstDate.day);
-        final safeLast = lastDate.isBefore(safeFirst)
-            ? safeFirst
-            : DateTime(lastDate.year, lastDate.month, lastDate.day);
+        final safeLast = DateTime(lastDate.year, lastDate.month, lastDate.day);
+        if (safeFirst.isAfter(safeLast)) {
+          AppHelpers.showError(context, 'No valid dates available for $label within the allowed range.');
+          return;
+        }
         DateTime init = value ?? safeFirst;
         if (init.isBefore(safeFirst)) init = safeFirst;
         if (init.isAfter(safeLast)) init = safeLast;

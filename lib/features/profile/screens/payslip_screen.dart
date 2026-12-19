@@ -45,8 +45,9 @@ class _PayslipScreenState extends State<PayslipScreen> {
   String? _errorMessage;
 
   List<int> _getAvailableMonthsForYear(int year) {
-    // Show all 12 months for any year so historical and test payslips can be viewed
-    return List.generate(12, (index) => index + 1);
+    final now = DateTime.now();
+    final maxMonth = (year == now.year) ? now.month : 12;
+    return List.generate(maxMonth, (index) => index + 1);
   }
 
   List<int> get _availableMonthIndices => _getAvailableMonthsForYear(_selectedYear);
@@ -282,7 +283,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
       body: SafeArea(
         top: false,
         child: RefreshIndicator(
-        onRefresh: _fetchPayslip,
+        onRefresh: () => _fetchPayslip(forceRefresh: true),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(AppDimensions.paddingMD.w, 18.h, AppDimensions.paddingMD.w, 24.h),
