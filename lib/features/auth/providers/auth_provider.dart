@@ -243,6 +243,7 @@ class AuthProvider extends ChangeNotifier {
   String? _token;
 
   final ApiService _apiService = ApiService();
+  late final Future<void> _sessionInitFuture;
 
   AuthUser? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
@@ -254,8 +255,11 @@ class AuthProvider extends ChangeNotifier {
 
   AuthProvider() {
     _initApi();
-    _checkSession();
+    _sessionInitFuture = _checkSession();
   }
+
+  /// Resolves once the initial local session restore from storage completes.
+  Future<void> ensureSessionLoaded() => _sessionInitFuture;
 
   void _initApi() {
     _apiService.init();

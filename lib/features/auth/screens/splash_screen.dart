@@ -125,10 +125,13 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _navigate() async {
-    await Future.delayed(const Duration(milliseconds: 2600));
+    final auth = context.read<AuthProvider>();
+    await Future.wait([
+      Future.delayed(const Duration(milliseconds: 2600)),
+      auth.ensureSessionLoaded(),
+    ]);
     if (!mounted) return;
 
-    final auth = context.read<AuthProvider>();
     if (auth.isLoggedIn) {
       Navigator.of(context).pushReplacementNamed('/main');
     } else {
