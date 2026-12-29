@@ -121,7 +121,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
       text: isPending ? (latestReq['remarks']?.toString() ?? '') : '',
     );
 
-    if (_requestType == 'both' && _sameAsPresent) {
+    if (_includePermanent && _sameAsPresent) {
       _syncPermanentFromPresent();
     }
   }
@@ -154,16 +154,30 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
   }
 
   void _syncPermanentFromPresent() {
-    _permanent1Ctrl.text = _present1Ctrl.text;
-    _permanent2Ctrl.text = _present2Ctrl.text;
-    _permanent3Ctrl.text = '';
-    _permanentLandmarkCtrl.text = _presentLandmarkCtrl.text;
-    _permanentPsCtrl.text = _presentPsCtrl.text;
-    _permanentPoCtrl.text = _presentPoCtrl.text;
-    _permanentCityCtrl.text = _presentCityCtrl.text;
-    _permanentDistrictCtrl.text = _presentDistrictCtrl.text;
-    _permanentStateCtrl.text = _presentStateCtrl.text;
-    _permanentPinCtrl.text = _presentPinCtrl.text;
+    if (_requestType == 'permanent') {
+      final user = context.read<AuthProvider>().currentUser;
+      _permanent1Ctrl.text = user?.presentAddress1 ?? '';
+      _permanent2Ctrl.text = user?.presentAddress2 ?? '';
+      _permanent3Ctrl.text = '';
+      _permanentLandmarkCtrl.text = user?.presentLandmark ?? '';
+      _permanentPsCtrl.text = user?.presentPs ?? '';
+      _permanentPoCtrl.text = user?.presentPo ?? '';
+      _permanentCityCtrl.text = user?.presentCity ?? '';
+      _permanentDistrictCtrl.text = user?.presentDistrict ?? '';
+      _permanentStateCtrl.text = user?.presentState ?? '';
+      _permanentPinCtrl.text = user?.presentPin ?? '';
+    } else {
+      _permanent1Ctrl.text = _present1Ctrl.text;
+      _permanent2Ctrl.text = _present2Ctrl.text;
+      _permanent3Ctrl.text = '';
+      _permanentLandmarkCtrl.text = _presentLandmarkCtrl.text;
+      _permanentPsCtrl.text = _presentPsCtrl.text;
+      _permanentPoCtrl.text = _presentPoCtrl.text;
+      _permanentCityCtrl.text = _presentCityCtrl.text;
+      _permanentDistrictCtrl.text = _presentDistrictCtrl.text;
+      _permanentStateCtrl.text = _presentStateCtrl.text;
+      _permanentPinCtrl.text = _presentPinCtrl.text;
+    }
   }
 
   Future<void> _handleSubmit() async {
@@ -172,7 +186,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
       return;
     }
 
-    if (_requestType == 'both' && _sameAsPresent) {
+    if (_includePermanent && _sameAsPresent) {
       _syncPermanentFromPresent();
     }
 
@@ -198,8 +212,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     }
 
     if (_includePermanent) {
-      final useSame = _requestType == 'both' && _sameAsPresent;
-      payload['same_as_present'] = useSame;
+      payload['same_as_present'] = _sameAsPresent;
       payload.addAll({
         'permanent_address_1': _permanent1Ctrl.text.trim(),
         'permanent_address_2': _permanent2Ctrl.text.trim(),
@@ -450,45 +463,43 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                 ],
 
                 if (_includePermanent) ...[
-                  if (_requestType == 'both') ...[
-                    Container(
-                      margin: EdgeInsets.only(bottom: 14.h),
-                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySurface,
-                        borderRadius: BorderRadius.circular(14.r),
-                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.copy_all_rounded, color: AppColors.primary, size: 20.sp),
-                          SizedBox(width: 10.w),
-                          Expanded(
-                            child: Text(
-                              'Permanent address is same as Present address',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12.5.sp,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
-                              ),
+                  Container(
+                    margin: EdgeInsets.only(bottom: 14.h),
+                    padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySurface,
+                      borderRadius: BorderRadius.circular(14.r),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.copy_all_rounded, color: AppColors.primary, size: 20.sp),
+                        SizedBox(width: 10.w),
+                        Expanded(
+                          child: Text(
+                            'Permanent address is same as Present address',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12.5.sp,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
                             ),
                           ),
-                          Switch.adaptive(
-                            value: _sameAsPresent,
-                            activeTrackColor: AppColors.primary,
-                            onChanged: (val) {
-                              setState(() {
-                                _sameAsPresent = val;
-                                if (val) {
-                                  _syncPermanentFromPresent();
-                                }
-                              });
-                            },
-                          ),
-                        ],
-                      ),
+                        ),
+                        Switch.adaptive(
+                          value: _sameAsPresent,
+                          activeTrackColor: AppColors.primary,
+                          onChanged: (val) {
+                            setState(() {
+                              _sameAsPresent = val;
+                              if (val) {
+                                _syncPermanentFromPresent();
+                              }
+                            });
+                          },
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
 
                   _buildSectionHeader(
                     title: 'New Permanent Address',
@@ -497,16 +508,16 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                   ),
                   SizedBox(height: 12.h),
                   AbsorbPointer(
-                    absorbing: _requestType == 'both' && _sameAsPresent,
+                    absorbing: _includePermanent && _sameAsPresent,
                     child: Opacity(
-                      opacity: (_requestType == 'both' && _sameAsPresent) ? 0.6 : 1.0,
+                      opacity: (_includePermanent && _sameAsPresent) ? 0.6 : 1.0,
                       child: _buildFormCard(
                         children: [
                           _buildTextField(
                             label: 'Address Line 1',
                             controller: _permanent1Ctrl,
                             hint: 'House No., Village / Town',
-                            isRequired: !(_requestType == 'both' && _sameAsPresent),
+                            isRequired: !(_includePermanent && _sameAsPresent),
                             maxLength: 200,
                           ),
                           _buildTextField(
@@ -701,8 +712,10 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
       onTap: () {
         setState(() {
           _requestType = value;
-          if (_requestType != 'both') {
+          if (!_includePermanent) {
             _sameAsPresent = false;
+          } else if (_sameAsPresent) {
+            _syncPermanentFromPresent();
           }
         });
       },
