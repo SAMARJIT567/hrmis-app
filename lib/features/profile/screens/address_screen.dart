@@ -240,7 +240,6 @@ class _AddressScreenState extends State<AddressScreen> {
   Widget _buildLatestRequestBanner(Map<String, dynamic> req) {
     final status = req['status']?.toString() ?? 'Pending';
     final typeLabel = req['request_type_label']?.toString() ?? 'Address';
-    final includesPresent = req['includes_present'] == true;
     final reviewerName = req['reviewer_name']?.toString();
     final reviewRemarks = req['review_remarks']?.toString();
     final createdAt = _formatDateTime(req['created_at']?.toString());
@@ -267,19 +266,22 @@ class _AddressScreenState extends State<AddressScreen> {
       icon = Icons.hourglass_top_rounded;
     }
 
-    final String details;
-    if (status == 'Pending') {
+    final String titleText;
+    final String? details;
+    if (status == 'Approved') {
+      titleText = 'Address Change Approved';
+      details = null;
+    } else if (status == 'Pending') {
+      titleText = 'Latest Address Change Request — $typeLabel ($status)';
       details = 'Submitted${createdAt.isNotEmpty ? ' on $createdAt' : ''} — Awaiting approval from P&A Department. You can submit a new request once this request is approved or rejected.';
     } else {
+      titleText = 'Latest Address Change Request — $typeLabel ($status)';
       final byPart = (reviewerName != null && reviewerName.isNotEmpty) ? reviewerName : 'P&A Department';
       final onPart = reviewedAt.isNotEmpty ? ' on $reviewedAt' : '';
-      final corrPart = (status == 'Approved' && includesPresent)
-          ? ' (Present & Correspondence Address updated.)'
-          : '';
       final remarksPart = (reviewRemarks != null && reviewRemarks.trim().isNotEmpty)
           ? '\nRemarks: ${reviewRemarks.trim()}'
           : '';
-      details = '$status by $byPart$onPart.$corrPart$remarksPart';
+      details = '$status by $byPart$onPart.$remarksPart';
     }
 
     return Container(
@@ -291,7 +293,7 @@ class _AddressScreenState extends State<AddressScreen> {
         border: Border.all(color: border),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: details == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
           Icon(icon, color: fg, size: 20.sp),
           SizedBox(width: 10.w),
@@ -300,22 +302,24 @@ class _AddressScreenState extends State<AddressScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Latest Address Change Request — $typeLabel ($status)',
+                  titleText,
                   style: GoogleFonts.poppins(
                     fontSize: 12.5.sp,
                     fontWeight: FontWeight.w700,
                     color: fg,
                   ),
                 ),
-                SizedBox(height: 4.h),
-                Text(
-                  details,
-                  style: GoogleFonts.poppins(
-                    fontSize: 11.5.sp,
-                    color: fg,
-                    height: 1.4,
+                if (details != null) ...[
+                  SizedBox(height: 4.h),
+                  Text(
+                    details,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.5.sp,
+                      color: fg,
+                      height: 1.4,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
