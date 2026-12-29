@@ -117,55 +117,56 @@ class _AddressScreenState extends State<AddressScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.primary,
         actions: [
-          if (!kIsWeb && Platform.isIOS)
-            CupertinoButton(
-              padding: EdgeInsets.only(right: 12.w),
-              onPressed: _openRequestScreen,
-              child: Text(
-                isPendingReq ? 'Update' : 'Request',
-                style: GoogleFonts.poppins(
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
+          if (!isPendingReq)
+            if (!kIsWeb && Platform.isIOS)
+              CupertinoButton(
+                padding: EdgeInsets.only(right: 12.w),
+                onPressed: _openRequestScreen,
+                child: Text(
+                  'Request',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
                 ),
-              ),
-            )
-          else
-            Padding(
-              padding: EdgeInsets.only(right: 14.w),
-              child: Center(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: _openRequestScreen,
-                    borderRadius: BorderRadius.circular(8.r),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySurface,
-                        borderRadius: BorderRadius.circular(8.r),
-                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
-                          SizedBox(width: 4.w),
-                          Text(
-                            isPendingReq ? 'Update Request' : 'Request Change',
-                            style: GoogleFonts.poppins(
-                              fontSize: 11.sp,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primary,
+              )
+            else
+              Padding(
+                padding: EdgeInsets.only(right: 14.w),
+                child: Center(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _openRequestScreen,
+                      borderRadius: BorderRadius.circular(8.r),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySurface,
+                          borderRadius: BorderRadius.circular(8.r),
+                          border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
+                            SizedBox(width: 4.w),
+                            Text(
+                              'Request Change',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
         ],
       ),
       body: SafeArea(
@@ -268,7 +269,7 @@ class _AddressScreenState extends State<AddressScreen> {
 
     final String details;
     if (status == 'Pending') {
-      details = 'Submitted${createdAt.isNotEmpty ? ' on $createdAt' : ''} — Awaiting approval from P&A Department.';
+      details = 'Submitted${createdAt.isNotEmpty ? ' on $createdAt' : ''} — Awaiting approval from P&A Department. You can submit a new request once this request is approved or rejected.';
     } else {
       final byPart = (reviewerName != null && reviewerName.isNotEmpty) ? reviewerName : 'P&A Department';
       final onPart = reviewedAt.isNotEmpty ? ' on $reviewedAt' : '';

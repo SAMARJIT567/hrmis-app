@@ -181,6 +181,14 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
   }
 
   Future<void> _handleSubmit() async {
+    if (_isUpdatingPending) {
+      AppHelpers.showError(
+        context,
+        'Your previous address change request is still Pending P&A approval.',
+      );
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) {
       AppHelpers.showError(context, 'Please fill in all mandatory address fields marked with *');
       return;
@@ -309,7 +317,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                 child: SizedBox(
                   height: 48.h,
                   child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _handleSubmit,
+                    onPressed: (_isSubmitting || _isUpdatingPending) ? null : _handleSubmit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -330,7 +338,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
                                   ),
                           )
                         : Text(
-                            _isUpdatingPending ? 'Update Pending Request' : 'Submit for P&A Approval',
+                            _isUpdatingPending ? 'Pending P&A Approval' : 'Submit for P&A Approval',
                             style: GoogleFonts.poppins(
                               fontSize: 13.sp,
                               fontWeight: FontWeight.w600,
