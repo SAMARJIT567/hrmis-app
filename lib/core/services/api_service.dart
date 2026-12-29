@@ -298,16 +298,34 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> updateAddress(Map<String, dynamic> addressData) async {
+  Future<Map<String, dynamic>> getAddressChangeRequests() async {
+    try {
+      final response = await _dio.get('/address-change-requests');
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+      if (response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return {'success': false};
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> submitAddressChangeRequest(Map<String, dynamic> payload) async {
     try {
       final response = await _dio.post(
-        '/update-address',
-        data: addressData,
+        '/address-change-requests',
+        data: payload,
       );
       if (response.data is Map<String, dynamic>) {
         return response.data as Map<String, dynamic>;
       }
-      return {'status': 'success', 'message': 'Address updated successfully'};
+      if (response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return {'success': true, 'message': 'Address change request submitted.'};
     } on DioException catch (e) {
       throw _handleError(e);
     }

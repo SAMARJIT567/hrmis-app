@@ -241,6 +241,9 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoggedIn = false;
   String? _errorMessage;
   String? _token;
+  Map<String, dynamic>? _latestAddressRequest;
+  List<Map<String, dynamic>> _addressChangeRequests = [];
+  Map<String, dynamic>? _correspondenceAddress;
 
   final ApiService _apiService = ApiService();
   late final Future<void> _sessionInitFuture;
@@ -250,6 +253,9 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoggedIn => _isLoggedIn;
   String? get errorMessage => _errorMessage;
   String? get token => _token;
+  Map<String, dynamic>? get latestAddressRequest => _latestAddressRequest;
+  List<Map<String, dynamic>> get addressChangeRequests => _addressChangeRequests;
+  Map<String, dynamic>? get correspondenceAddress => _correspondenceAddress;
   bool get isAdmin => _currentUser?.role == 'admin';
   bool get isEmployee => _currentUser?.role == 'employee';
 
@@ -314,6 +320,9 @@ class AuthProvider extends ChangeNotifier {
     await prefs.remove('user_email');
     _token = null;
     _currentUser = null;
+    _latestAddressRequest = null;
+    _addressChangeRequests = [];
+    _correspondenceAddress = null;
     _isLoggedIn = false;
     notifyListeners();
   }
@@ -442,55 +451,57 @@ class AuthProvider extends ChangeNotifier {
     return prefs.getString('profile_image_${_currentUser!.id}');
   }
 
-  Future<bool> updateAddress(Map<String, dynamic> addressFields) async {
-    if (_currentUser == null) return false;
+  Future<void> fetchAddressChangeRequests() async {
+    if (_currentUser == null) return;
+    try {
+      final response = await _apiService.getAddressChangeRequests();
+      final latest = response['latest_request'];
+      if (latest is Map) {
+        _latestAddressRequest = Map<String, dynamic>.from(latest);
+      } else {
+        _latestAddressRequest = null;
+      }
+
+      final corr = response['correspondence_address'];
+      if (corr is Map) {
+        _correspondenceAddress = Map<String, dynamic>.from(corr);
+      }
+
+      final list = response['requests'];
+      if (list is List) {
+        _addressChangeRequests = list
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('⚠️ Failed to fetch address change requests: $e');
+    }
+  }
+
+  Future<String?> submitAddressChangeRequest(Map<String, dynamic> payload) async {
+    if (_currentUser == null) return null;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      // 1. Call Backend API (fail honestly if backend rejects/errors)
-      await _apiService.updateAddress(addressFields);
-
-      // 2. Update local raw data and user model
-      final Map<String, dynamic> updatedRaw = Map<String, dynamic>.from(_currentUser!.rawData ?? {});
-      updatedRaw.addAll(addressFields);
-
-      _currentUser = AuthUser(
-        id: _currentUser!.id,
-        name: _currentUser!.name,
-        email: _currentUser!.email,
-        role: _currentUser!.role,
-        department: _currentUser!.department,
-        designation: _currentUser!.designation,
-        empCode: _currentUser!.empCode,
-        avatarUrl: _currentUser!.avatarUrl,
-        gender: _currentUser!.gender,
-        survivingChildren: _currentUser!.survivingChildren,
-        isActive: _currentUser!.isActive,
-        joiningDate: _currentUser!.joiningDate,
-        employeeType: _currentUser!.employeeType,
-        zoneIds: _currentUser!.zoneIds,
-        noZoneRequired: _currentUser!.noZoneRequired,
-        registeredDeviceId: _currentUser!.registeredDeviceId,
-        deviceName: _currentUser!.deviceName,
-        attendanceFlag: _currentUser!.attendanceFlag,
-        roster: _currentUser!.roster,
-        rawData: updatedRaw,
-      );
-
-      // 3. Save to SharedPreferences for offline persistence
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('user_data', jsonEncode(_currentUser!.toJson()));
-
+      final response = await _apiService.submitAddressChangeRequest(payload);
+      final data = response['data'];
+      if (data is Map) {
+        _latestAddressRequest = Map<String, dynamic>.from(data);
+      }
+      await fetchAddressChangeRequests();
       _isLoading = false;
       notifyListeners();
-      return true;
+      return response['message']?.toString() ??
+          'Your address change request has been submitted to the P&A Department for approval.';
     } catch (e) {
-      _errorMessage = e.toString();
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
       _isLoading = false;
       notifyListeners();
-      return false;
+      return null;
     }
   }
 
@@ -502,6 +513,13 @@ class AuthProvider extends ChangeNotifier {
     }
     try {
       final response = await _apiService.getProfile();
+      final dataBlock = response['data'];
+      if (dataBlock is Map) {
+        final latestReq = dataBlock['latest_address_request'];
+        _latestAddressRequest = latestReq is Map ? Map<String, dynamic>.from(latestReq) : null;
+        final corrAddr = dataBlock['correspondence_address'];
+        _correspondenceAddress = corrAddr is Map ? Map<String, dynamic>.from(corrAddr) : null;
+      }
       final userData = response['user'] ?? response['data']?['user'] ?? response['data'];
       final empData = response['employee'] ?? response['data']?['employee'] ?? (userData is Map ? userData['employee'] : null);
       final addressData = response['address'] ?? response['addresses'] ?? response['data']?['address'] ?? response['data']?['addresses'];

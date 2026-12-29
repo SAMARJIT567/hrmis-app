@@ -1,8 +1,8 @@
 // ============================================================
 // 📁 lib/features/profile/screens/edit_address_screen.dart
 // ============================================================
-// Allows employees to update their Present and Permanent address.
-// Updates backend database & syncs with app in real-time.
+// Web-parity P&A Approval-based Address Change Request screen.
+// Supports Present, Permanent, and Both + same_as_present + remarks.
 // ============================================================
 
 import 'dart:io';
@@ -28,6 +28,11 @@ class EditAddressScreen extends StatefulWidget {
 class _EditAddressScreenState extends State<EditAddressScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  String _requestType = 'present'; // 'present' | 'permanent' | 'both'
+  bool _sameAsPresent = false;
+  bool _isSubmitting = false;
+  bool _isUpdatingPending = false;
+
   // Present Address Controllers
   late final TextEditingController _present1Ctrl;
   late final TextEditingController _present2Ctrl;
@@ -51,41 +56,73 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
   late final TextEditingController _permanentStateCtrl;
   late final TextEditingController _permanentPinCtrl;
 
-  bool _sameAsPresent = false;
-  bool _isSubmitting = false;
+  // Optional Remarks Controller
+  late final TextEditingController _remarksCtrl;
+
+  bool get _includePresent => _requestType == 'present' || _requestType == 'both';
+  bool get _includePermanent => _requestType == 'permanent' || _requestType == 'both';
 
   @override
   void initState() {
     super.initState();
-    final user = context.read<AuthProvider>().currentUser;
+    final auth = context.read<AuthProvider>();
+    final user = auth.currentUser;
+    final latestReq = auth.latestAddressRequest;
+    final isPending = latestReq != null && latestReq['status']?.toString() == 'Pending';
+    _isUpdatingPending = isPending;
 
-    _present1Ctrl = TextEditingController(text: user?.presentAddress1 ?? '');
-    _present2Ctrl = TextEditingController(text: user?.presentAddress2 ?? '');
-    _presentLandmarkCtrl = TextEditingController(text: user?.presentLandmark ?? '');
-    _presentPsCtrl = TextEditingController(text: user?.presentPs ?? '');
-    _presentPoCtrl = TextEditingController(text: user?.presentPo ?? '');
-    _presentCityCtrl = TextEditingController(text: user?.presentCity ?? '');
-    _presentDistrictCtrl = TextEditingController(text: user?.presentDistrict ?? '');
-    _presentStateCtrl = TextEditingController(text: user?.presentState ?? '');
-    _presentPinCtrl = TextEditingController(text: user?.presentPin ?? '');
+    if (isPending) {
+      final reqType = latestReq['request_type']?.toString() ?? 'present';
+      if (reqType == 'present' || reqType == 'permanent' || reqType == 'both') {
+        _requestType = reqType;
+      }
+      _sameAsPresent = latestReq['same_as_present'] == true;
+    }
 
-    _permanent1Ctrl = TextEditingController(text: user?.permanentAddress1 ?? '');
-    _permanent2Ctrl = TextEditingController(text: user?.permanentAddress2 ?? '');
-    _permanent3Ctrl = TextEditingController(text: user?.permanentAddress3 ?? '');
-    _permanentLandmarkCtrl = TextEditingController(text: user?.permanentLandmark ?? '');
-    _permanentPsCtrl = TextEditingController(text: user?.permanentPs ?? '');
-    _permanentPoCtrl = TextEditingController(text: user?.permanentPo ?? '');
-    _permanentCityCtrl = TextEditingController(text: user?.permanentCity ?? '');
-    _permanentDistrictCtrl = TextEditingController(text: user?.permanentDistrict ?? '');
-    _permanentStateCtrl = TextEditingController(text: user?.permanentState ?? '');
-    _permanentPinCtrl = TextEditingController(text: user?.permanentPin ?? '');
+    final pendingPresent = isPending && latestReq['present_address'] is Map
+        ? Map<String, dynamic>.from(latestReq['present_address'] as Map)
+        : null;
+    final pendingPerm = isPending && latestReq['permanent_address'] is Map
+        ? Map<String, dynamic>.from(latestReq['permanent_address'] as Map)
+        : null;
 
-    // Check if both addresses are identical
-    if (_present1Ctrl.text.isNotEmpty &&
-        _present1Ctrl.text == _permanent1Ctrl.text &&
-        _presentCityCtrl.text == _permanentCityCtrl.text &&
-        _presentPinCtrl.text == _permanentPinCtrl.text) {
-      _sameAsPresent = true;
+    String pickPresent(String key, String? fallback) =>
+        (pendingPresent?[key]?.toString().trim().isNotEmpty == true)
+            ? pendingPresent![key].toString()
+            : (fallback ?? '');
+
+    String pickPerm(String key, String? fallback) =>
+        (pendingPerm?[key]?.toString().trim().isNotEmpty == true)
+            ? pendingPerm![key].toString()
+            : (fallback ?? '');
+
+    _present1Ctrl = TextEditingController(text: pickPresent('address_1', user?.presentAddress1));
+    _present2Ctrl = TextEditingController(text: pickPresent('address_2', user?.presentAddress2));
+    _presentLandmarkCtrl = TextEditingController(text: pickPresent('landmark', user?.presentLandmark));
+    _presentPsCtrl = TextEditingController(text: pickPresent('ps', user?.presentPs));
+    _presentPoCtrl = TextEditingController(text: pickPresent('po', user?.presentPo));
+    _presentCityCtrl = TextEditingController(text: pickPresent('city', user?.presentCity));
+    _presentDistrictCtrl = TextEditingController(text: pickPresent('district', user?.presentDistrict));
+    _presentStateCtrl = TextEditingController(text: pickPresent('state', user?.presentState));
+    _presentPinCtrl = TextEditingController(text: pickPresent('pin', user?.presentPin));
+
+    _permanent1Ctrl = TextEditingController(text: pickPerm('address_1', user?.permanentAddress1));
+    _permanent2Ctrl = TextEditingController(text: pickPerm('address_2', user?.permanentAddress2));
+    _permanent3Ctrl = TextEditingController(text: pickPerm('address_3', user?.permanentAddress3));
+    _permanentLandmarkCtrl = TextEditingController(text: pickPerm('landmark', user?.permanentLandmark));
+    _permanentPsCtrl = TextEditingController(text: pickPerm('ps', user?.permanentPs));
+    _permanentPoCtrl = TextEditingController(text: pickPerm('po', user?.permanentPo));
+    _permanentCityCtrl = TextEditingController(text: pickPerm('city', user?.permanentCity));
+    _permanentDistrictCtrl = TextEditingController(text: pickPerm('district', user?.permanentDistrict));
+    _permanentStateCtrl = TextEditingController(text: pickPerm('state', user?.permanentState));
+    _permanentPinCtrl = TextEditingController(text: pickPerm('pin', user?.permanentPin));
+
+    _remarksCtrl = TextEditingController(
+      text: isPending ? (latestReq['remarks']?.toString() ?? '') : '',
+    );
+
+    if (_requestType == 'both' && _sameAsPresent) {
+      _syncPermanentFromPresent();
     }
   }
 
@@ -111,12 +148,15 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     _permanentDistrictCtrl.dispose();
     _permanentStateCtrl.dispose();
     _permanentPinCtrl.dispose();
+
+    _remarksCtrl.dispose();
     super.dispose();
   }
 
   void _syncPermanentFromPresent() {
     _permanent1Ctrl.text = _present1Ctrl.text;
     _permanent2Ctrl.text = _present2Ctrl.text;
+    _permanent3Ctrl.text = '';
     _permanentLandmarkCtrl.text = _presentLandmarkCtrl.text;
     _permanentPsCtrl.text = _presentPsCtrl.text;
     _permanentPoCtrl.text = _presentPoCtrl.text;
@@ -126,56 +166,72 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     _permanentPinCtrl.text = _presentPinCtrl.text;
   }
 
-  Future<void> _handleSave() async {
+  Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) {
       AppHelpers.showError(context, 'Please fill in all mandatory address fields marked with *');
       return;
     }
 
-    if (_sameAsPresent) {
+    if (_requestType == 'both' && _sameAsPresent) {
       _syncPermanentFromPresent();
     }
 
     setState(() => _isSubmitting = true);
 
-    final payload = {
-      'present_address_1': _present1Ctrl.text.trim(),
-      'present_address_2': _present2Ctrl.text.trim(),
-      'present_address_landmark': _presentLandmarkCtrl.text.trim(),
-      'present_ps': _presentPsCtrl.text.trim(),
-      'present_po': _presentPoCtrl.text.trim(),
-      'present_city': _presentCityCtrl.text.trim(),
-      'present_district': _presentDistrictCtrl.text.trim(),
-      'present_state': _presentStateCtrl.text.trim(),
-      'present_pin': _presentPinCtrl.text.trim(),
-
-      'permanent_address_1': _permanent1Ctrl.text.trim(),
-      'permanent_address_2': _permanent2Ctrl.text.trim(),
-      'permanent_address_3': _permanent3Ctrl.text.trim(),
-      'permanent_address_landmark': _permanentLandmarkCtrl.text.trim(),
-      'permanent_ps': _permanentPsCtrl.text.trim(),
-      'permanent_po': _permanentPoCtrl.text.trim(),
-      'permanent_city': _permanentCityCtrl.text.trim(),
-      'permanent_district': _permanentDistrictCtrl.text.trim(),
-      'permanent_state': _permanentStateCtrl.text.trim(),
-      'permanent_pin': _permanentPinCtrl.text.trim(),
+    final Map<String, dynamic> payload = {
+      'request_type': _requestType,
+      'remarks': _remarksCtrl.text.trim(),
     };
 
+    if (_includePresent) {
+      payload.addAll({
+        'present_address_1': _present1Ctrl.text.trim(),
+        'present_address_2': _present2Ctrl.text.trim(),
+        'present_address_landmark': _presentLandmarkCtrl.text.trim(),
+        'present_ps': _presentPsCtrl.text.trim(),
+        'present_po': _presentPoCtrl.text.trim(),
+        'present_city': _presentCityCtrl.text.trim(),
+        'present_district': _presentDistrictCtrl.text.trim(),
+        'present_state': _presentStateCtrl.text.trim(),
+        'present_pin': _presentPinCtrl.text.trim(),
+      });
+    }
+
+    if (_includePermanent) {
+      final useSame = _requestType == 'both' && _sameAsPresent;
+      payload['same_as_present'] = useSame;
+      payload.addAll({
+        'permanent_address_1': _permanent1Ctrl.text.trim(),
+        'permanent_address_2': _permanent2Ctrl.text.trim(),
+        'permanent_address_3': _permanent3Ctrl.text.trim(),
+        'permanent_address_landmark': _permanentLandmarkCtrl.text.trim(),
+        'permanent_ps': _permanentPsCtrl.text.trim(),
+        'permanent_po': _permanentPoCtrl.text.trim(),
+        'permanent_city': _permanentCityCtrl.text.trim(),
+        'permanent_district': _permanentDistrictCtrl.text.trim(),
+        'permanent_state': _permanentStateCtrl.text.trim(),
+        'permanent_pin': _permanentPinCtrl.text.trim(),
+      });
+    }
+
     final authProvider = context.read<AuthProvider>();
-    bool success = false;
+    String? successMessage;
     try {
-      success = await authProvider.updateAddress(payload);
+      successMessage = await authProvider.submitAddressChangeRequest(payload);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
 
     if (!mounted) return;
 
-    if (success) {
-      AppHelpers.showSuccess(context, 'Address updated successfully!');
+    if (successMessage != null) {
+      AppHelpers.showSuccess(context, successMessage);
       Navigator.pop(context);
     } else {
-      AppHelpers.showError(context, authProvider.errorMessage ?? 'Failed to update address. Please try again.');
+      AppHelpers.showError(
+        context,
+        authProvider.errorMessage ?? 'Failed to submit address change request.',
+      );
     }
   }
 
@@ -185,9 +241,9 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
       backgroundColor: AppColors.background,
       appBar: AdaptiveAppBar(
         title: Text(
-          'Edit Address',
+          _isUpdatingPending ? 'Update Pending Request' : 'Request Address Change',
           style: GoogleFonts.poppins(
-            fontSize: 18.sp,
+            fontSize: 17.sp,
             fontWeight: FontWeight.w600,
             color: AppColors.textPrimary,
           ),
@@ -208,313 +264,504 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
           ],
         ),
         child: SafeArea(
-          child: SizedBox(
-            width: double.infinity,
-            height: 48.h,
-            child: ElevatedButton(
-              onPressed: _isSubmitting ? null : _handleSave,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-                elevation: 0,
-              ),
-              child: _isSubmitting
-                  ? SizedBox(
-                      width: 20.w,
-                      height: 20.h,
-                      child: (!kIsWeb && Platform.isIOS)
-                          ? const CupertinoActivityIndicator(color: Colors.white)
-                          : const CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                            ),
-                    )
-                  : Text(
-                      'Save Address',
-                      style: GoogleFonts.poppins(
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w600,
+          top: false,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 1,
+                child: SizedBox(
+                  height: 48.h,
+                  child: OutlinedButton(
+                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
                       ),
                     ),
-            ),
+                    child: Text(
+                      'Cancel',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: _isSubmitting ? null : _handleSubmit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: _isSubmitting
+                        ? SizedBox(
+                            height: 22.h,
+                            width: 22.h,
+                            child: !kIsWeb && Platform.isIOS
+                                ? const CupertinoActivityIndicator(color: Colors.white)
+                                : const CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2.5,
+                                  ),
+                          )
+                        : Text(
+                            _isUpdatingPending ? 'Update Pending Request' : 'Submit for P&A Approval',
+                            style: GoogleFonts.poppins(
+                              fontSize: 13.sp,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
       body: SafeArea(
         top: false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () => FocusScope.of(context).unfocus(),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Present Address Section
-              _buildSectionCard(
-                title: 'Present Address',
-                subtitle: 'Your current residence details',
-                icon: Icons.location_on_rounded,
-                iconColor: AppColors.primary,
-                children: [
-                  _buildTextField(
-                    label: 'Address Line 1',
-                    controller: _present1Ctrl,
-                    isRequired: true,
-                    hint: 'House / Flat no, Building, Street',
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.all(16.r),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildRequestTypeSelector(),
+                SizedBox(height: 16.h),
+
+                if (_includePresent) ...[
+                  _buildSectionHeader(
+                    title: 'New Present Address',
+                    icon: Icons.location_on_rounded,
+                    color: AppColors.primary,
                   ),
-                  _buildTextField(
-                    label: 'Address Line 2',
-                    controller: _present2Ctrl,
-                    hint: 'Area, Locality, Road',
-                  ),
-                  _buildTextField(
-                    label: 'Landmark',
-                    controller: _presentLandmarkCtrl,
-                    hint: 'Near temple, school, hospital etc.',
-                  ),
-                  Row(
+                  SizedBox(height: 12.h),
+                  _buildFormCard(
                     children: [
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Police Station',
-                          controller: _presentPsCtrl,
-                          hint: 'Police Station',
-                        ),
+                      _buildTextField(
+                        label: 'Address Line 1',
+                        controller: _present1Ctrl,
+                        hint: 'House No., Building Name, Street',
+                        isRequired: true,
+                        maxLength: 200,
                       ),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Post Office',
-                          controller: _presentPoCtrl,
-                          hint: 'Post Office',
-                        ),
+                      _buildTextField(
+                        label: 'Address Line 2',
+                        controller: _present2Ctrl,
+                        hint: 'Locality, Area, Colony',
+                        maxLength: 200,
+                      ),
+                      _buildTextField(
+                        label: 'Landmark',
+                        controller: _presentLandmarkCtrl,
+                        hint: 'Near famous building / temple / park',
+                        maxLength: 50,
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'Police Station',
+                              controller: _presentPsCtrl,
+                              hint: 'PS Name',
+                              maxLength: 50,
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'Post Office',
+                              controller: _presentPoCtrl,
+                              hint: 'PO Name',
+                              maxLength: 50,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'City / Town',
+                              controller: _presentCityCtrl,
+                              hint: 'City',
+                              maxLength: 50,
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'District',
+                              controller: _presentDistrictCtrl,
+                              hint: 'District',
+                              maxLength: 50,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'State',
+                              controller: _presentStateCtrl,
+                              hint: 'State',
+                              maxLength: 50,
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: _buildTextField(
+                              label: 'PIN Code',
+                              controller: _presentPinCtrl,
+                              hint: '6-digit PIN',
+                              keyboardType: TextInputType.number,
+                              textInputAction: _includePermanent ? TextInputAction.next : TextInputAction.done,
+                              maxLength: 10,
+                              validator: (val) {
+                                final v = val?.trim() ?? '';
+                                if (v.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(v)) {
+                                  return 'Enter 6-digit PIN';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'City / Town',
-                          controller: _presentCityCtrl,
-                          isRequired: true,
-                          hint: 'Guwahati, Dispur etc.',
-                        ),
-                      ),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'District',
-                          controller: _presentDistrictCtrl,
-                          isRequired: true,
-                          hint: 'Kamrup Metro etc.',
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'State',
-                          controller: _presentStateCtrl,
-                          isRequired: true,
-                          hint: 'Assam',
-                        ),
-                      ),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: _buildTextField(
-                          label: 'Pincode',
-                          controller: _presentPinCtrl,
-                          isRequired: true,
-                          keyboardType: TextInputType.number,
-                          textInputAction: TextInputAction.done,
-                          maxLength: 6,
-                          hint: '6-digit PIN',
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return 'PIN required';
-                            if (val.trim().length != 6 || int.tryParse(val.trim()) == null) {
-                              return 'Must be 6 digits';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  SizedBox(height: 16.h),
                 ],
-              ),
-              SizedBox(height: 16.h),
 
-              // Same as Present Checkbox
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14.r),
-                  border: Border.all(
-                    color: _sameAsPresent ? AppColors.primary.withValues(alpha: 0.5) : AppColors.border,
-                  ),
-                ),
-                child: CheckboxListTile(
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12.w),
-                  value: _sameAsPresent,
-                  onChanged: (val) {
-                    setState(() {
-                      _sameAsPresent = val ?? false;
-                      if (_sameAsPresent) {
-                        _syncPermanentFromPresent();
-                      }
-                    });
-                  },
-                  activeColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
-                  title: Text(
-                    'Permanent address is same as present address',
-                    style: GoogleFonts.poppins(
-                      fontSize: 13.sp,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Check this to automatically copy present address to permanent address',
-                    style: GoogleFonts.poppins(
-                      fontSize: 11.sp,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: 16.h),
-
-              // Permanent Address Section (collapsible / disabled when same)
-              if (!_sameAsPresent)
-                _buildSectionCard(
-                  title: 'Permanent Address',
-                  subtitle: 'Your permanent home / native details',
-                  icon: Icons.home_rounded,
-                  iconColor: const Color(0xFF0D9488),
-                  children: [
-                    _buildTextField(
-                      label: 'Address Line 1',
-                      controller: _permanent1Ctrl,
-                      isRequired: true,
-                      hint: 'House / Flat no, Village, Street',
-                    ),
-                    _buildTextField(
-                      label: 'Address Line 2',
-                      controller: _permanent2Ctrl,
-                      hint: 'Area, Locality',
-                    ),
-                    _buildTextField(
-                      label: 'Address Line 3',
-                      controller: _permanent3Ctrl,
-                      hint: 'Additional details (optional)',
-                    ),
-                    _buildTextField(
-                      label: 'Landmark',
-                      controller: _permanentLandmarkCtrl,
-                      hint: 'Near landmark',
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'Police Station',
-                            controller: _permanentPsCtrl,
-                            hint: 'Police Station',
+                if (_includePermanent) ...[
+                  if (_requestType == 'both') ...[
+                    Container(
+                      margin: EdgeInsets.only(bottom: 14.h),
+                      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySurface,
+                        borderRadius: BorderRadius.circular(14.r),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.copy_all_rounded, color: AppColors.primary, size: 20.sp),
+                          SizedBox(width: 10.w),
+                          Expanded(
+                            child: Text(
+                              'Permanent address is same as Present address',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12.5.sp,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
                           ),
-                        ),
-                        SizedBox(width: 10.w),
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'Post Office',
-                            controller: _permanentPoCtrl,
-                            hint: 'Post Office',
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'City / Town',
-                            controller: _permanentCityCtrl,
-                            isRequired: true,
-                            hint: 'City / Town / Village',
-                          ),
-                        ),
-                        SizedBox(width: 10.w),
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'District',
-                            controller: _permanentDistrictCtrl,
-                            isRequired: true,
-                            hint: 'District',
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'State',
-                            controller: _permanentStateCtrl,
-                            isRequired: true,
-                            hint: 'State',
-                          ),
-                        ),
-                        SizedBox(width: 10.w),
-                        Expanded(
-                          child: _buildTextField(
-                            label: 'Pincode',
-                            controller: _permanentPinCtrl,
-                            isRequired: true,
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.done,
-                            maxLength: 6,
-                            hint: '6-digit PIN',
-                            validator: (val) {
-                              if (_sameAsPresent) return null;
-                              if (val == null || val.trim().isEmpty) return 'PIN required';
-                              if (val.trim().length != 6 || int.tryParse(val.trim()) == null) {
-                                return 'Must be 6 digits';
-                              }
-                              return null;
+                          Switch.adaptive(
+                            value: _sameAsPresent,
+                            activeTrackColor: AppColors.primary,
+                            onChanged: (val) {
+                              setState(() {
+                                _sameAsPresent = val;
+                                if (val) {
+                                  _syncPermanentFromPresent();
+                                }
+                              });
                             },
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  _buildSectionHeader(
+                    title: 'New Permanent Address',
+                    icon: Icons.home_work_rounded,
+                    color: AppColors.secondary,
+                  ),
+                  SizedBox(height: 12.h),
+                  AbsorbPointer(
+                    absorbing: _requestType == 'both' && _sameAsPresent,
+                    child: Opacity(
+                      opacity: (_requestType == 'both' && _sameAsPresent) ? 0.6 : 1.0,
+                      child: _buildFormCard(
+                        children: [
+                          _buildTextField(
+                            label: 'Address Line 1',
+                            controller: _permanent1Ctrl,
+                            hint: 'House No., Village / Town',
+                            isRequired: !(_requestType == 'both' && _sameAsPresent),
+                            maxLength: 200,
+                          ),
+                          _buildTextField(
+                            label: 'Address Line 2',
+                            controller: _permanent2Ctrl,
+                            hint: 'Locality, Ward, Block',
+                            maxLength: 200,
+                          ),
+                          _buildTextField(
+                            label: 'Address Line 3',
+                            controller: _permanent3Ctrl,
+                            hint: 'Additional details (if any)',
+                            maxLength: 200,
+                          ),
+                          _buildTextField(
+                            label: 'Landmark',
+                            controller: _permanentLandmarkCtrl,
+                            hint: 'Near famous location',
+                            maxLength: 50,
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'Police Station',
+                                  controller: _permanentPsCtrl,
+                                  hint: 'PS Name',
+                                  maxLength: 50,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'Post Office',
+                                  controller: _permanentPoCtrl,
+                                  hint: 'PO Name',
+                                  maxLength: 50,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'City / Town',
+                                  controller: _permanentCityCtrl,
+                                  hint: 'City',
+                                  maxLength: 50,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'District',
+                                  controller: _permanentDistrictCtrl,
+                                  hint: 'District',
+                                  maxLength: 50,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'State',
+                                  controller: _permanentStateCtrl,
+                                  hint: 'State',
+                                  maxLength: 50,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: _buildTextField(
+                                  label: 'PIN Code',
+                                  controller: _permanentPinCtrl,
+                                  hint: '6-digit PIN',
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.next,
+                                  maxLength: 10,
+                                  validator: (val) {
+                                    final v = val?.trim() ?? '';
+                                    if (v.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(v)) {
+                                      return 'Enter 6-digit PIN';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                ],
+
+                // Remarks / Reason (Optional)
+                _buildFormCard(
+                  children: [
+                    _buildTextField(
+                      label: 'Remarks / Reason (Optional)',
+                      controller: _remarksCtrl,
+                      hint: 'Optional note for P&A Department...',
+                      maxLength: 500,
+                      maxLines: 2,
+                      textInputAction: TextInputAction.done,
                     ),
                   ],
                 ),
-            ],
-          ),
-        ),
+                SizedBox(height: 24.h),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildSectionCard({
+  Widget _buildRequestTypeSelector() {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'SPECIFY WHICH ADDRESS YOU WANT TO CHANGE',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.sp,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                ' *',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.sp,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 10.h),
+          _buildTypeOption('present', 'Present Address'),
+          _buildTypeOption('permanent', 'Permanent Address'),
+          _buildTypeOption('both', 'Both (Present & Permanent Address)'),
+          if (_includePresent) ...[
+            SizedBox(height: 8.h),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 15.sp, color: AppColors.info),
+                SizedBox(width: 6.w),
+                Expanded(
+                  child: Text(
+                    'Accepting a Present Address change also updates your Correspondence Address automatically.',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11.sp,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTypeOption(String value, String label) {
+    final selected = _requestType == value;
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _requestType = value;
+          if (_requestType != 'both') {
+            _sameAsPresent = false;
+          }
+        });
+      },
+      borderRadius: BorderRadius.circular(8.r),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: 6.h),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+              size: 19.sp,
+              color: selected ? AppColors.primary : AppColors.textTertiary,
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: Text(
+                label,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.sp,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader({
     required String title,
-    required String subtitle,
     required IconData icon,
-    required Color iconColor,
-    required List<Widget> children,
+    required Color color,
   }) {
+    return Row(
+      children: [
+        Container(
+          padding: EdgeInsets.all(8.r),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10.r),
+          ),
+          child: Icon(icon, color: color, size: 18.sp),
+        ),
+        SizedBox(width: 10.w),
+        Text(
+          title,
+          style: GoogleFonts.poppins(
+            fontSize: 15.sp,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormCard({required List<Widget> children}) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(16.r),
@@ -525,53 +772,13 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
           BoxShadow(
             color: AppColors.shadowColor,
             blurRadius: 12,
-            offset: Offset(0, 3),
+            offset: Offset(0, 4),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.r),
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10.r),
-                ),
-                child: Icon(icon, color: iconColor, size: 20.sp),
-              ),
-              SizedBox(width: 10.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.poppins(
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.poppins(
-                        fontSize: 11.sp,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 14.h),
-          const Divider(height: 1, color: AppColors.border),
-          SizedBox(height: 14.h),
-          ...children,
-        ],
+        children: children,
       ),
     );
   }
@@ -584,6 +791,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     TextInputType keyboardType = TextInputType.text,
     TextInputAction? textInputAction = TextInputAction.next,
     int? maxLength,
+    int maxLines = 1,
     String? Function(String?)? validator,
   }) {
     return Padding(
@@ -618,6 +826,7 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
             keyboardType: keyboardType,
             textInputAction: textInputAction,
             maxLength: maxLength,
+            maxLines: maxLines,
             style: GoogleFonts.poppins(
               fontSize: 13.sp,
               color: AppColors.textPrimary,
@@ -664,4 +873,3 @@ class _EditAddressScreenState extends State<EditAddressScreen> {
     );
   }
 }
-

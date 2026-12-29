@@ -1,8 +1,8 @@
 // ============================================================
 // 📁 lib/features/profile/screens/address_screen.dart
 // ============================================================
-// Displays user's Present & Permanent Address from database
-// Read-only: User can only view, cannot edit
+// Displays Present, Permanent, and Correspondence Addresses
+// along with the employee's latest P&A Address Change Request.
 // ============================================================
 
 import 'dart:io';
@@ -12,13 +12,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'edit_address_screen.dart';
-
-import 'package:provider/provider.dart';
 
 class AddressScreen extends StatefulWidget {
   final AuthUser? user;
@@ -35,62 +35,81 @@ class _AddressScreenState extends State<AddressScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<AuthProvider>().fetchProfile();
+      _refreshAddressData();
     });
+  }
+
+  Future<void> _refreshAddressData() async {
+    final auth = context.read<AuthProvider>();
+    await Future.wait([
+      auth.fetchProfile(silent: true),
+      auth.fetchAddressChangeRequests(),
+    ]);
+  }
+
+  Future<void> _openRequestScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const EditAddressScreen()),
+    );
+    if (mounted) {
+      await _refreshAddressData();
+    }
+  }
+
+  String _formatDateTime(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    try {
+      final dt = DateTime.parse(raw).toLocal();
+      return DateFormat('dd-MM-yyyy hh:mm a').format(dt);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  bool _hasAnyValue(List<String?> values) {
+    return values.any((v) => v != null && v.trim().isNotEmpty && v.trim() != 'NULL');
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final user = auth.currentUser ?? widget.user;
+    final latestReq = auth.latestAddressRequest;
+    final isPendingReq = latestReq?['status']?.toString() == 'Pending';
 
-    final hasPresent = (user?.presentAddress1?.trim().isNotEmpty == true) ||
-        (user?.presentAddress2?.trim().isNotEmpty == true) ||
-        (user?.presentCity?.trim().isNotEmpty == true) ||
-        (user?.presentDistrict?.trim().isNotEmpty == true) ||
-        (user?.presentState?.trim().isNotEmpty == true) ||
-        (user?.presentPin?.trim().isNotEmpty == true);
+    final hasPresent = _hasAnyValue([
+      user?.presentAddress1,
+      user?.presentAddress2,
+      user?.presentLandmark,
+      user?.presentPs,
+      user?.presentPo,
+      user?.presentCity,
+      user?.presentDistrict,
+      user?.presentState,
+      user?.presentPin,
+    ]);
 
-    final hasPermanent = (user?.permanentAddress1?.trim().isNotEmpty == true) ||
-        (user?.permanentAddress2?.trim().isNotEmpty == true) ||
-        (user?.permanentAddress3?.trim().isNotEmpty == true) ||
-        (user?.permanentCity?.trim().isNotEmpty == true) ||
-        (user?.permanentDistrict?.trim().isNotEmpty == true) ||
-        (user?.permanentState?.trim().isNotEmpty == true) ||
-        (user?.permanentPin?.trim().isNotEmpty == true);
-
-    // Fallback: If one is missing, fallback to the available address
-    final showPresent = hasPresent || hasPermanent;
-    final showPermanent = hasPermanent || hasPresent;
-
-    final effectivePresent1 = hasPresent ? user?.presentAddress1 : user?.permanentAddress1;
-    final effectivePresent2 = hasPresent ? user?.presentAddress2 : user?.permanentAddress2;
-    final effectivePresentLandmark = hasPresent ? user?.presentLandmark : user?.permanentLandmark;
-    final effectivePresentPs = hasPresent ? user?.presentPs : user?.permanentPs;
-    final effectivePresentPo = hasPresent ? user?.presentPo : user?.permanentPo;
-    final effectivePresentCity = hasPresent ? user?.presentCity : user?.permanentCity;
-    final effectivePresentDistrict = hasPresent ? user?.presentDistrict : user?.permanentDistrict;
-    final effectivePresentState = hasPresent ? user?.presentState : user?.permanentState;
-    final effectivePresentPin = hasPresent ? user?.presentPin : user?.permanentPin;
-
-    final effectivePermanent1 = hasPermanent ? user?.permanentAddress1 : user?.presentAddress1;
-    final effectivePermanent2 = hasPermanent ? user?.permanentAddress2 : user?.presentAddress2;
-    final effectivePermanent3 = hasPermanent ? user?.permanentAddress3 : null;
-    final effectivePermanentLandmark = hasPermanent ? user?.permanentLandmark : user?.presentLandmark;
-    final effectivePermanentPs = hasPermanent ? user?.permanentPs : user?.presentPs;
-    final effectivePermanentPo = hasPermanent ? user?.permanentPo : user?.presentPo;
-    final effectivePermanentCity = hasPermanent ? user?.permanentCity : user?.presentCity;
-    final effectivePermanentDistrict = hasPermanent ? user?.permanentDistrict : user?.presentDistrict;
-    final effectivePermanentState = hasPermanent ? user?.permanentState : user?.presentState;
-    final effectivePermanentPin = hasPermanent ? user?.permanentPin : user?.presentPin;
+    final hasPermanent = _hasAnyValue([
+      user?.permanentAddress1,
+      user?.permanentAddress2,
+      user?.permanentAddress3,
+      user?.permanentLandmark,
+      user?.permanentPs,
+      user?.permanentPo,
+      user?.permanentCity,
+      user?.permanentDistrict,
+      user?.permanentState,
+      user?.permanentPin,
+    ]);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AdaptiveAppBar(
         title: Text(
-          'Address Details',
+          'Address Specifications',
           style: GoogleFonts.poppins(
-            fontSize: 18.sp,
+            fontSize: 17.sp,
             fontWeight: FontWeight.w600,
             color: AppColors.textPrimary,
           ),
@@ -100,14 +119,16 @@ class _AddressScreenState extends State<AddressScreen> {
         actions: [
           if (!kIsWeb && Platform.isIOS)
             CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const EditAddressScreen()),
-                );
-              },
-              child: const Icon(CupertinoIcons.pencil_circle, color: AppColors.primary),
+              padding: EdgeInsets.only(right: 12.w),
+              onPressed: _openRequestScreen,
+              child: Text(
+                isPendingReq ? 'Update' : 'Request',
+                style: GoogleFonts.poppins(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
             )
           else
             Padding(
@@ -116,12 +137,7 @@ class _AddressScreenState extends State<AddressScreen> {
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const EditAddressScreen()),
-                      );
-                    },
+                    onTap: _openRequestScreen,
                     borderRadius: BorderRadius.circular(8.r),
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
@@ -136,7 +152,7 @@ class _AddressScreenState extends State<AddressScreen> {
                           Icon(Icons.edit_location_alt_rounded, color: AppColors.primary, size: 14.sp),
                           SizedBox(width: 4.w),
                           Text(
-                            'Change Address',
+                            isPendingReq ? 'Update Request' : 'Request Change',
                             style: GoogleFonts.poppins(
                               fontSize: 11.sp,
                               fontWeight: FontWeight.w600,
@@ -155,61 +171,154 @@ class _AddressScreenState extends State<AddressScreen> {
       body: SafeArea(
         top: false,
         child: RefreshIndicator(
-        onRefresh: () => context.read<AuthProvider>().fetchProfile(),
-        color: AppColors.primary,
-        backgroundColor: Colors.white,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Present Address Card
-              _buildAddressSection(
-                title: 'Present Address',
-                badgeText: 'Current Residence',
-                icon: Icons.location_on_rounded,
-                iconColor: AppColors.primary,
-                hasData: showPresent,
-                children: [
-                  _buildAddressRow('Address Line 1', effectivePresent1),
-                  _buildAddressRow('Address Line 2', effectivePresent2),
-                  _buildAddressRow('Landmark', effectivePresentLandmark),
-                  _buildAddressRow('Police Station', effectivePresentPs),
-                  _buildAddressRow('Post Office', effectivePresentPo),
-                  _buildAddressRow('City / Town', effectivePresentCity),
-                  _buildAddressRow('District', effectivePresentDistrict),
-                  _buildAddressRow('State', effectivePresentState),
-                  _buildAddressRow('PIN Code', effectivePresentPin),
+          onRefresh: _refreshAddressData,
+          color: AppColors.primary,
+          backgroundColor: Colors.white,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (latestReq != null) ...[
+                  _buildLatestRequestBanner(latestReq),
+                  SizedBox(height: 16.h),
                 ],
-              ),
-              SizedBox(height: 20.h),
 
-              // Permanent Address Card
-              _buildAddressSection(
-                title: 'Permanent Address',
-                badgeText: 'Permanent Record',
-                icon: Icons.home_work_rounded,
-                iconColor: AppColors.secondary,
-                hasData: showPermanent,
-                children: [
-                  _buildAddressRow('Address Line 1', effectivePermanent1),
-                  _buildAddressRow('Address Line 2', effectivePermanent2),
-                  _buildAddressRow('Address Line 3', effectivePermanent3),
-                  _buildAddressRow('Landmark', effectivePermanentLandmark),
-                  _buildAddressRow('Police Station', effectivePermanentPs),
-                  _buildAddressRow('Post Office', effectivePermanentPo),
-                  _buildAddressRow('City / Town', effectivePermanentCity),
-                  _buildAddressRow('District', effectivePermanentDistrict),
-                  _buildAddressRow('State', effectivePermanentState),
-                  _buildAddressRow('PIN Code', effectivePermanentPin),
-                ],
-              ),
-              SizedBox(height: 30.h),
-            ],
+                // Present Address Card
+                _buildAddressSection(
+                  title: 'Present Address',
+                  badgeText: 'Current Residence',
+                  icon: Icons.location_on_rounded,
+                  iconColor: AppColors.primary,
+                  hasData: hasPresent,
+                  children: [
+                    _buildAddressRow('Address Line 1', user?.presentAddress1),
+                    _buildAddressRow('Address Line 2', user?.presentAddress2),
+                    _buildAddressRow('Landmark', user?.presentLandmark),
+                    _buildAddressRow('Police Station', user?.presentPs),
+                    _buildAddressRow('Post Office', user?.presentPo),
+                    _buildAddressRow('City / Town', user?.presentCity),
+                    _buildAddressRow('District', user?.presentDistrict),
+                    _buildAddressRow('State', user?.presentState),
+                    _buildAddressRow('PIN Code', user?.presentPin),
+                  ],
+                ),
+                SizedBox(height: 20.h),
+
+                // Permanent Address Card
+                _buildAddressSection(
+                  title: 'Permanent Address',
+                  badgeText: 'Permanent Record',
+                  icon: Icons.home_work_rounded,
+                  iconColor: AppColors.secondary,
+                  hasData: hasPermanent,
+                  children: [
+                    _buildAddressRow('Address Line 1', user?.permanentAddress1),
+                    _buildAddressRow('Address Line 2', user?.permanentAddress2),
+                    _buildAddressRow('Address Line 3', user?.permanentAddress3),
+                    _buildAddressRow('Landmark', user?.permanentLandmark),
+                    _buildAddressRow('Police Station', user?.permanentPs),
+                    _buildAddressRow('Post Office', user?.permanentPo),
+                    _buildAddressRow('City / Town', user?.permanentCity),
+                    _buildAddressRow('District', user?.permanentDistrict),
+                    _buildAddressRow('State', user?.permanentState),
+                    _buildAddressRow('PIN Code', user?.permanentPin),
+                  ],
+                ),
+
+                SizedBox(height: 30.h),
+              ],
+            ),
           ),
         ),
-        ),
+      ),
+    );
+  }
+
+  Widget _buildLatestRequestBanner(Map<String, dynamic> req) {
+    final status = req['status']?.toString() ?? 'Pending';
+    final typeLabel = req['request_type_label']?.toString() ?? 'Address';
+    final includesPresent = req['includes_present'] == true;
+    final reviewerName = req['reviewer_name']?.toString();
+    final reviewRemarks = req['review_remarks']?.toString();
+    final createdAt = _formatDateTime(req['created_at']?.toString());
+    final reviewedAt = _formatDateTime(req['reviewed_at']?.toString());
+
+    final Color bg;
+    final Color fg;
+    final Color border;
+    final IconData icon;
+    if (status == 'Approved') {
+      bg = const Color(0xFFDCFCE7);
+      fg = const Color(0xFF166534);
+      border = const Color(0xFF86EFAC);
+      icon = Icons.check_circle_rounded;
+    } else if (status == 'Rejected') {
+      bg = const Color(0xFFFEE2E2);
+      fg = const Color(0xFF991B1B);
+      border = const Color(0xFFFCA5A5);
+      icon = Icons.cancel_rounded;
+    } else {
+      bg = const Color(0xFFFEF3C7);
+      fg = const Color(0xFF92400E);
+      border = const Color(0xFFFCD34D);
+      icon = Icons.hourglass_top_rounded;
+    }
+
+    final String details;
+    if (status == 'Pending') {
+      details = 'Submitted${createdAt.isNotEmpty ? ' on $createdAt' : ''} — Awaiting approval from P&A Department.';
+    } else {
+      final byPart = (reviewerName != null && reviewerName.isNotEmpty) ? reviewerName : 'P&A Department';
+      final onPart = reviewedAt.isNotEmpty ? ' on $reviewedAt' : '';
+      final corrPart = (status == 'Approved' && includesPresent)
+          ? ' (Present & Correspondence Address updated.)'
+          : '';
+      final remarksPart = (reviewRemarks != null && reviewRemarks.trim().isNotEmpty)
+          ? '\nRemarks: ${reviewRemarks.trim()}'
+          : '';
+      details = '$status by $byPart$onPart.$corrPart$remarksPart';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(14.r),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: fg, size: 20.sp),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Latest Address Change Request — $typeLabel ($status)',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  details,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5.sp,
+                    color: fg,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -222,7 +331,6 @@ class _AddressScreenState extends State<AddressScreen> {
     required bool hasData,
     required List<Widget> children,
   }) {
-    // Filter non-null widgets
     final visibleChildren = children.where((w) => w is! SizedBox).toList();
 
     return Container(
@@ -241,7 +349,6 @@ class _AddressScreenState extends State<AddressScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
           Padding(
             padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
             child: Row(
@@ -281,8 +388,6 @@ class _AddressScreenState extends State<AddressScreen> {
             ),
           ),
           const Divider(height: 1, color: AppColors.border),
-
-          // Content
           if (!hasData || visibleChildren.isEmpty)
             Padding(
               padding: EdgeInsets.all(24.r),
